@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -54,14 +55,37 @@ test("oxlintrc.json turns on each rule of the plugin under the name code-checks,
   );
 });
 
-test("the settings of code-checks itself turn on each rule of the plugin", () => {
-  assert.deepEqual(
-    rulesOfAPlugin(
-      rulesOnUnder(
-        fileURLToPath(new URL("../.oxlintrc.json", import.meta.url)),
-      ),
-      "code-checks",
+const SETTINGS_THAT_THE_TOOLS_FIND = [".oxlintrc.json", ".oxfmtrc.json"];
+
+const { scripts } = z
+  .object({
+    scripts: z.object({
+      lint: z.string(),
+      format: z.string(),
+      "format:check": z.string(),
+    }),
+  })
+  .parse(
+    JSON.parse(
+      readFileSync(new URL("../package.json", import.meta.url), "utf8"),
     ),
-    RULES_OF_THE_PLUGIN,
+  );
+
+test("the lint and the format of code-checks name their settings, and code-checks holds no settings that Oxlint or Oxfmt find by themselves in a checkout that holds it", () => {
+  assert.deepEqual(
+    {
+      lint: scripts.lint,
+      format: scripts.format,
+      formatCheck: scripts["format:check"],
+      found: SETTINGS_THAT_THE_TOOLS_FIND.filter((file) =>
+        existsSync(new URL(`../${file}`, import.meta.url)),
+      ),
+    },
+    {
+      lint: "oxlint --deny-warnings --config oxlintrc.json",
+      format: "oxfmt --config oxfmtrc.json",
+      formatCheck: "oxfmt --check --config oxfmtrc.json",
+      found: [],
+    },
   );
 });
