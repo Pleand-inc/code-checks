@@ -4,10 +4,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import {
+  argumentsWithTheNames,
   commandOf,
   mutatedFilesOf,
   strykerConfiguration,
 } from "code-checks/scripts/mutate-arguments";
+import * as z from "zod";
 
 const COMMAND_WITH_AN_OPTION =
   'node --test --test-skip-pattern="a test left out" "lint/**/*.test.ts" "scripts/**/*.test.ts"';
@@ -67,4 +69,49 @@ test("the command of stryker.config.json of code-checks runs two test files at a
     command,
     'node --test --test-concurrency=2 "lint/**/*.test.ts" "scripts/**/*.test.ts"',
   );
+});
+
+test("the names take the place of the first option of the files, joined by commas, and every option of the files goes", () => {
+  assert.deepEqual(
+    argumentsWithTheNames(
+      [
+        "-m",
+        "scripts/a.ts",
+        "--concurrency",
+        "2",
+        "--mutate=scripts/b.ts",
+        "--survivors",
+        "--dryRunOnly",
+      ],
+      ["scripts/a.ts:1-1", "scripts/b.ts:2-3"],
+    ),
+    [
+      "--mutate",
+      "scripts/a.ts:1-1,scripts/b.ts:2-3",
+      "--concurrency",
+      "2",
+      "--dryRunOnly",
+    ],
+  );
+});
+
+test("the arguments without an option of the files stay as they are", () => {
+  assert.deepEqual(argumentsWithTheNames(["--concurrency", "2"], []), [
+    "--concurrency",
+    "2",
+  ]);
+});
+
+test("the reporters of stryker.config.json of code-checks print the progress of a run, its table and its report", () => {
+  const { reporters } = z
+    .object({ reporters: z.array(z.string()) })
+    .parse(
+      JSON.parse(
+        readFileSync(
+          join(import.meta.dirname, "..", "stryker.config.json"),
+          "utf8",
+        ),
+      ),
+    );
+  assert.deepEqual(reporters, ["progress-append-only", "clear-text", "json"]);
 });
