@@ -11,9 +11,9 @@
   "scripts": {
     "prepare": "husky",
     "typecheck": "tsrs --noEmit",
-    "lint": "oxlint --deny-warnings",
-    "format": "oxfmt",
-    "format:check": "oxfmt --check",
+    "lint": "oxlint --deny-warnings --config oxlintrc.json",
+    "format": "oxfmt --config oxfmtrc.json",
+    "format:check": "oxfmt --check --config oxfmtrc.json",
     "comments:check": "node scripts/find-comments.ts",
     "test": "node scripts/when-the-machine-has-room.ts 4 -- node scripts/in-a-temporary-folder.ts node --test --test-concurrency=4 \"lint/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "mutate": "node scripts/when-the-machine-has-room.ts 6 -- node scripts/in-a-temporary-folder.ts node scripts/mutate.ts",
