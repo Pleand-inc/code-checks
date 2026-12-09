@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   commentLineNumbers,
+  linesOutsideFences,
   syntaxOf,
 } from "code-checks/scripts/comment-lines";
 
@@ -26,6 +27,9 @@ test("gives each file kind its comment syntax, and none to a kind it does not re
     "scripts/a.ts",
     "LICENSE",
     ".husky/_/husky.sh.bak",
+    "data.json.bak",
+    "docs/.gitignore.orig",
+    "tools/.husky/pre-commit",
   ];
 
   assert.deepEqual(
@@ -45,6 +49,9 @@ test("gives each file kind its comment syntax, and none to a kind it does not re
       ["scripts/a.ts", undefined],
       ["LICENSE", undefined],
       [".husky/_/husky.sh.bak", undefined],
+      ["data.json.bak", undefined],
+      ["docs/.gitignore.orig", undefined],
+      ["tools/.husky/pre-commit", undefined],
     ],
   );
 });
@@ -72,6 +79,10 @@ test("slash syntax: slashes inside a string are not a comment, and an escaped qu
   );
 });
 
+test("slash syntax: a string between two slashes keeps them apart", () => {
+  assert.deepEqual(commentLineNumbers("slash", 'val half = 1/"a"/2'), []);
+});
+
 test("hash syntax: a line that starts with #, indented or not, and no # after a value", () => {
   assert.deepEqual(
     commentLineNumbers(
@@ -79,6 +90,13 @@ test("hash syntax: a line that starts with #, indented or not, and no # after a 
       text("# top", "key: 1", "  # indented", 'title: "issue #12"'),
     ),
     [1, 3],
+  );
+});
+
+test("hash syntax: a fence of a document hides nothing", () => {
+  assert.deepEqual(
+    commentLineNumbers("hash", text("```", "# after a fence", "```")),
+    [2],
   );
 });
 
@@ -107,9 +125,24 @@ test("markdown syntax: a fenced block hides its lines until a bare fence of its 
         "~~~",
         "<!-- inside a tilde fence -->",
         "~~~",
+        "<!-- after the tilde fence -->",
       ),
     ),
-    [10],
+    [10, 14],
+  );
+});
+
+test("lines outside fences: a fence opens and closes only at the start of its line, with three marks or more, and it and the lines inside it become empty", () => {
+  assert.deepEqual(
+    linesOutsideFences([
+      "Say ``` here",
+      "~ about",
+      "```html",
+      "text ```",
+      "```",
+      "after",
+    ]),
+    ["Say ``` here", "~ about", "", "", "", "after"],
   );
 });
 
@@ -117,7 +150,10 @@ test("markdown syntax: inline code of one backtick or more hides its text", () =
   assert.deepEqual(
     commentLineNumbers(
       "markdown",
-      "The check looks for `<!--` and ``<!--`` here.",
+      text(
+        "The check looks for `<!--` and ``<!--`` here.",
+        "It hides `<!--` alone too.",
+      ),
     ),
     [],
   );
@@ -130,14 +166,19 @@ test("a line a tool reads: the interpreter line, only as the first line", () => 
   );
 });
 
-test("a line a tool reads: an editor mode line, first or after the interpreter line, not further down, and no other line after the interpreter line", () => {
+test("a line a tool reads: an editor mode line between two marks, first or right after the interpreter line, not further down, and no other line after the interpreter line", () => {
   assert.deepEqual(
     [
       commentLineNumbers("hash", text("# -*- mode: sh; -*-", "# -*- one -*-")),
       commentLineNumbers("hash", text("#!/bin/sh", "# -*- mode: sh; -*-")),
       commentLineNumbers("hash", text("echo done", "# -*- mode: sh; -*-")),
+      commentLineNumbers(
+        "hash",
+        text("#!/bin/sh", "echo done", "# -*- mode: sh; -*-"),
+      ),
       commentLineNumbers("hash", text("#!/bin/sh", "# note")),
+      commentLineNumbers("hash", "# -*- one mark"),
     ],
-    [[2], [], [2], [2]],
+    [[2], [], [2], [3], [2], [1]],
   );
 });
