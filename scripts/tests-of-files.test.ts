@@ -153,6 +153,20 @@ test("a test reaches a module of parts/ in a folder at any depth that it imports
   );
 });
 
+test("in code-checks, a test that imports code-checks/parts/check reaches parts/check.ts and the parts/read.ts that it imports through the name of the package", () => {
+  const codeChecks = repositoryOfGitWith({
+    "package.json": JSON.stringify({ name: "code-checks" }),
+    "parts/check.ts": 'import { listIn } from "code-checks/parts/read";\n',
+    "parts/read.ts": "",
+    "scripts/parts-check.test.ts":
+      'import { faultsOfParts } from "code-checks/parts/check";\n',
+  });
+  assert.deepEqual(
+    [...filesReachedBy(codeChecks, "scripts/parts-check.test.ts")],
+    ["parts/check.ts", "parts/read.ts"],
+  );
+});
+
 test("a test reaches no file outside the repository, though the file is there", () => {
   assert.deepEqual(reached("scripts/outside.test.ts"), []);
 });
