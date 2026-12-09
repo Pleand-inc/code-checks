@@ -18,6 +18,18 @@ jobs:
           node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Fetch the Rust evaluator of Quint with the token of the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          quint=node_modules/@informalsystems/quint/dist/src
+          version=$(node -p "require('./$quint/rust/binaryManager.js').QUINT_EVALUATOR_VERSION")
+          triple=$(node -p "require('./$quint/download.js').releaseTarget(process.platform, process.arch).value.triple")
+          folder="$HOME/.quint/rust-evaluator-$version"
+          mkdir -p "$folder"
+          gh release download "evaluator/$version" --repo quint-co/quint --pattern "quint_evaluator-$triple.tar.gz" --dir "$folder"
+          tar -xzf "$folder/quint_evaluator-$triple.tar.gz" -C "$folder"
+          rm "$folder/quint_evaluator-$triple.tar.gz"
       - run: pnpm run typecheck
       - run: pnpm run lint
       - run: pnpm run format:check
