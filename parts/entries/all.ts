@@ -105,6 +105,10 @@ export const entries = [
     owns: ["scripts/tests-of-files.test.ts"],
     waits: [],
     stays: [
+      {
+        code: 'readFileSync(join(root, "package.json"), "utf8")',
+        kind: "S-1",
+      },
       { code: 'folder ?? ""', kind: "S-8" },
       { code: 'address ?? ""', kind: "S-8" },
       { code: 'parts ?? ""', kind: "S-8" },
@@ -282,7 +286,7 @@ export const entries = [
     path: "scripts/repository-of-a-test.ts",
     layer: "H",
     summary:
-      "Gives the tests a git repository or a branch of one with the files that they ask for, and a copy of code-checks whose programs of node_modules/.bin stand in for the real ones.",
+      "Gives the tests a git repository or a branch of one with the files that they ask for, runs their git commands in it as code-checks without hooks or signing, and gives a copy of code-checks whose programs of node_modules/.bin stand in for the real ones.",
     owns: ["scripts/repository-of-a-test.test.ts"],
     waits: [
       {
@@ -319,7 +323,7 @@ export const entries = [
       "Finds the faults of the list of parts against the files of a repository.",
     owns: ["scripts/parts-check.test.ts"],
     waits: [],
-    stays: [],
+    stays: [{ code: "!existsSync(file)) {\n    return [];", kind: "S-5" }],
     from: [],
   },
   {

@@ -397,12 +397,14 @@ test("the entry, the owners and the mutants that stay of a path that no entry na
   assert.equal(kindOf("S-99", [KIND]), undefined);
 });
 
-test("a script outside parts/ that imports a file of parts/entries/ or parts/kinds of any package is named, and a module of parts/, of node_modules/, of a copy of StrykerJS or of a submodule is not", async () => {
+test("a script outside parts/ that imports a file of parts/entries/ or parts/kinds of any package is named, and a module of parts/, of node_modules/, of a copy of StrykerJS or of a submodule, or a string that names the file after other words, is not", async () => {
   const entries = pathInTheList("a-repository", "entries", "all");
+  const kinds = pathInTheList("code-checks", "kinds");
   assert.deepEqual(
     await faultsOf([ENTRY_OF_A], [KIND], {
       "scripts/reads-entries.ts": `import { entries } from "${entries}";\n`,
-      "lint/reads-kinds.ts": `import { kinds } from "${pathInTheList("code-checks", "kinds")}";\n`,
+      "lint/reads-kinds.ts": `import { kinds } from "${kinds}";\n`,
+      "scripts/names-the-kinds.ts": `export const note = "the kinds stand in ${kinds}";\n`,
       "parts/read.ts": `import { entries } from "${entries}";\n`,
       "node_modules/a-package/index.ts": `import { entries } from "${entries}";\n`,
       ".stryker-tmp/sandbox/scripts/reads-entries.ts": `import { entries } from "${entries}";\n`,
@@ -417,19 +419,47 @@ test("a script outside parts/ that imports a file of parts/entries/ or parts/kin
   );
 });
 
-test("a code file of scripts/, lint/, hooks/ or parts/ that the branch changed in a commit, as a new file or without a commit, and that no entry names, is named", async () => {
+test("each path of .gitmodules is a submodule, with or without spaces around its words and with a space inside it, and a path= at the end of another value is not", async () => {
+  const readsTheList = `import { entries } from "${pathInTheList("a-repository", "entries", "all")}";\n`;
+  assert.deepEqual(
+    await faultsOf([ENTRY_OF_A], [KIND], {
+      ".gitmodules": [
+        '[submodule "checks"]',
+        "\tpath = checks",
+        "\turl = https://example.invalid/checks.git?path=elsewhere",
+        '[submodule "tight"]',
+        "  path=tight ",
+        '[submodule "with a space"]',
+        "path = with a space",
+        "",
+      ].join("\n"),
+      "checks/reads.ts": readsTheList,
+      "tight/reads.ts": readsTheList,
+      "with a space/reads.ts": readsTheList,
+      "elsewhere/reads.ts": readsTheList,
+    }),
+    [
+      "elsewhere/reads.ts: imports a file of parts/ by its path; read the list through code-checks/parts/read",
+    ],
+  );
+});
+
+test("a code file of scripts/, lint/, hooks/ or parts/ that the branch changed in a commit, as a new file or without a commit, and that no entry names, is named, also in a folder parts/entries/ below them", async () => {
+  const belowTheList = pathInTheList("lint", "entries", "foo.ts");
   const root = branchWith([ENTRY_OF_A], { "hooks/foo.ts": "" });
   writeFilesIn(root, { "scripts/foo.ts": "" });
   gitOfATestIn(root, ["add", "scripts/foo.ts"]);
   gitOfATestIn(root, ["commit", "-q", "-m", "a change"]);
   writeFilesIn(root, {
     "lint/foo.ts": "",
+    [belowTheList]: "",
     "hooks/foo.ts": "export {};\n",
     "parts/foo.ts": "",
   });
   assert.deepEqual(await faultsOfParts(root, [KIND]), [
     "hooks/foo.ts: the branch changed it, and no entry names it",
     "lint/foo.ts: the branch changed it, and no entry names it",
+    `${belowTheList}: the branch changed it, and no entry names it`,
     "parts/foo.ts: the branch changed it, and no entry names it",
     "scripts/foo.ts: the branch changed it, and no entry names it",
   ]);

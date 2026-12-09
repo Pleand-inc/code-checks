@@ -26,7 +26,7 @@ const CODE_FILE = /^(?:scripts|lint|hooks|parts)\/.+\.ts$/;
 const FILE_OF_THE_LIST = /^parts\/entries\//;
 const IMPORT_OF_THE_LIST = /["'][^"'\s]+\/parts\/(?:entries\/[^"']*|kinds)["']/;
 const START_BY_NODE = /(?<=\bnode\s+"?)[^\s"]+\.ts/g;
-const PATH_OF_A_SUBMODULE = /^\s*path\s*=\s*(\S+)\s*$/gm;
+const PATH_OF_A_SUBMODULE = /^\s*path\s*=\s*(.*\S)/gm;
 const ROOT_OF_A_COMMAND = /(?:\$CLAUDE_PROJECT_DIR|\$\{CLAUDE_PLUGIN_ROOT\})\//;
 
 const packageForm = z.object({
@@ -148,7 +148,8 @@ function submodulesIn(root: string) {
   }
   return Array.from(
     readFileSync(file).toString().matchAll(PATH_OF_A_SUBMODULE),
-  ).flatMap((match) => match.slice(1));
+    ([, path]) => path,
+  );
 }
 
 function faultsOfImports(root: string) {
