@@ -1,0 +1,53 @@
+{
+  "name": "code-checks",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./lint/*": "./lint/*.ts",
+    "./scripts/*": "./scripts/*.ts",
+    "./commitlint.config": "./commitlint.config.ts",
+    "./oxlintrc.json": "./oxlintrc.json"
+  },
+  "scripts": {
+    "prepare": "husky",
+    "typecheck": "tsrs --noEmit",
+    "lint": "oxlint --deny-warnings",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "comments:check": "node scripts/find-comments.ts",
+    "test": "node scripts/when-the-machine-has-room.ts 4 -- node scripts/in-a-temporary-folder.ts node --test --test-concurrency=4 \"lint/**/*.test.ts\" \"scripts/**/*.test.ts\"",
+    "mutate": "node scripts/when-the-machine-has-room.ts 6 -- node scripts/in-a-temporary-folder.ts node scripts/mutate.ts",
+    "mutate:models": "node scripts/when-the-machine-has-room.ts 2 -- node scripts/mutate-model.ts",
+    "room": "node scripts/list-the-room.ts"
+  },
+  "dependencies": {
+    "@commitlint/config-conventional": "21.3.0",
+    "@commitlint/types": "21.3.0",
+    "@informalsystems/quint": "0.35.0",
+    "@stryker-mutator/core": "10.1.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@oxlint/plugins": "1.96.0",
+    "@types/node": "26.6.11",
+    "husky": "9.1.7",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "tsrs": "7.1.0-rc.1",
+    "yaml": "2.9.1"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.26.0",
+      "onFail": "download"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "26.14.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.26.0"
+}

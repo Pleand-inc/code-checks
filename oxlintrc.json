@@ -1,0 +1,61 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc"],
+  "jsPlugins": ["./lint/rules.ts"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "options": {
+    "reportUnusedDisableDirectives": "error",
+    "typeAware": true
+  },
+  "rules": {
+    "eslint/max-params": ["error", { "max": 3 }],
+    "eslint/no-nested-ternary": "error",
+    "typescript/consistent-type-assertions": [
+      "error",
+      { "assertionStyle": "never" }
+    ],
+    "typescript/no-explicit-any": "error",
+    "typescript/no-floating-promises": [
+      "error",
+      {
+        "allowForKnownSafeCalls": [
+          {
+            "from": "package",
+            "name": ["test", "suite"],
+            "package": "node:test"
+          }
+        ]
+      }
+    ],
+    "typescript/no-non-null-assertion": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "eslint/no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "regex": "^\\.{1,2}(/|$)",
+            "message": "Import through a path that starts with the app or package name instead of a relative path."
+          },
+          {
+            "regex": "^[^.].*/[^/]+\\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx)$",
+            "message": "Import paths do not carry a file extension."
+          }
+        ]
+      }
+    ],
+    "code-checks/no-comments": "error",
+    "code-checks/no-return-type": "error",
+    "code-checks/no-initialized-variable-type": "error",
+    "code-checks/no-intersection-type": "error",
+    "code-checks/no-environment-of-its-own": "error",
+    "code-checks/no-pnpm-in-a-test": "error"
+  }
+}

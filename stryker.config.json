@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "node --test --test-concurrency=2 \"lint/**/*.test.ts\" \"scripts/**/*.test.ts\""
+  },
+  "concurrency": 3,
+  "timeoutMS": 30000,
+  "mutate": ["scripts/**/*.ts", "lint/**/*.ts", "!**/*.test.ts"],
+  "tsconfigFile": "tsconfig.stryker-does-not-read.json",
+  "ignorePatterns": [".session", "_apalache-out"],
+  "reporters": ["clear-text", "json"]
+}

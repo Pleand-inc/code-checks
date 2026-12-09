@@ -1,0 +1,167 @@
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { dirname, join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+
+import {
+  entryOfThisProcessWith,
+  ledgerWith,
+  SETTINGS_THAT_THE_MACHINE_DOES_NOT_REACH,
+  writeFileOfALedger,
+} from "code-checks/scripts/ledger-of-a-test";
+
+const script = join(import.meta.dirname, "when-the-machine-has-room.ts");
+const listing = join(import.meta.dirname, "list-the-room.ts");
+
+const MILLISECONDS_BETWEEN_TWO_TRIES = 20;
+const MILLISECONDS_OF_EVERY_TRY = 20_000;
+
+const startedScripts = new Set<ReturnType<typeof spawn>>();
+
+export const STATUS_WITHOUT_ROOM = 75;
+
+const AT_18_03 = new Date(2026, 11, 8, 18, 3).toISOString();
+
+export const PRINTS_ONE_LINE = "echo ran";
+
+export const PRINTS_THE_NUMBERS_OF_THE_LEDGER =
+  "ls \"$MACHINE_ROOM_LEDGER\" | grep -E '^[0-9]+$'";
+
+export const WRITES_THE_FILE_OF_ITS_WORD = 'echo > "$1"';
+
+export const PRINTS_ITS_PID_AND_WAITS = "echo $$; exec sleep 60";
+
+export function ledgerWithRoom() {
+  return ledgerWith(SETTINGS_THAT_THE_MACHINE_DOES_NOT_REACH);
+}
+
+export function holdWithARunningCommand(ledger: string, processes: number) {
+  writeFileOfALedger(
+    ledger,
+    1,
+    entryOfThisProcessWith({ processes, started: AT_18_03 }),
+  );
+  return ledger;
+}
+
+export function ledgerHeldByARunningCommand() {
+  return holdWithARunningCommand(ledgerWithRoom(), 800);
+}
+
+export function environmentOf(ledger: string, more: NodeJS.ProcessEnv = {}) {
+  return {
+    ...process.env,
+    MACHINE_ROOM_LEDGER: ledger,
+    MACHINE_ROOM_HELD: "",
+    MACHINE_ROOM_WAIT_MINUTES: "",
+    ...more,
+  };
+}
+
+export function pathBefore(program: string) {
+  return `${dirname(program)}:${process.env.PATH}`;
+}
+
+export function shell(commands: string, ...words: string[]) {
+  return ["/bin/sh", "-c", commands, "sh", ...words];
+}
+
+export function runThrough(words: string[], environment: NodeJS.ProcessEnv) {
+  const run = spawnSync(process.execPath, [script, ...words], {
+    encoding: "utf8",
+    env: environment,
+  });
+  return { status: run.status, stdout: run.stdout, stderr: run.stderr };
+}
+
+export function runTheListing(environment: NodeJS.ProcessEnv) {
+  const run = spawnSync(process.execPath, [listing], {
+    encoding: "utf8",
+    env: environment,
+  });
+  return { status: run.status, stdout: run.stdout, stderr: run.stderr };
+}
+
+export function startThrough(
+  words: string[],
+  options: { env: NodeJS.ProcessEnv; cwd?: string },
+) {
+  const started = spawn(process.execPath, [script, ...words], {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: options.env,
+    cwd: options.cwd,
+  });
+  startedScripts.add(started);
+  const printed = { stdout: "", stderr: "" };
+  started.stdout.on("data", (part) => {
+    printed.stdout += String(part);
+  });
+  started.stderr.on("data", (part) => {
+    printed.stderr += String(part);
+  });
+  return {
+    started,
+    printed,
+    status: once(started, "exit").then(([status]) => Number(status ?? -1)),
+    closed: once(started, "close").then(([status]) => Number(status ?? -1)),
+  };
+}
+
+export type StartedRun = ReturnType<typeof startThrough>;
+
+export function endEveryScriptThatRuns() {
+  for (const started of startedScripts) {
+    if (started.exitCode === null && started.signalCode === null) {
+      started.kill("SIGKILL");
+    }
+  }
+  startedScripts.clear();
+}
+
+export async function until(holds: () => boolean) {
+  const end = Date.now() + MILLISECONDS_OF_EVERY_TRY;
+  while (!holds()) {
+    if (Date.now() > end) {
+      throw new Error(`it did not come to hold: ${String(holds)}`);
+    }
+    await wait(MILLISECONDS_BETWEEN_TWO_TRIES);
+  }
+}
+
+export function untilItWaits(run: StartedRun) {
+  return until(() => run.printed.stderr.includes("Waiting for room"));
+}
+
+function waitsForTheLock(run: StartedRun) {
+  const lockfs = spawnSync("pgrep", ["-P", String(run.started.pid), "lockf"], {
+    encoding: "utf8",
+  }).stdout.trim();
+  if (lockfs === "") {
+    return false;
+  }
+  const states = spawnSync(
+    "ps",
+    ["-o", "stat=", "-p", lockfs.replaceAll("\n", ",")],
+    {
+      encoding: "utf8",
+    },
+  ).stdout.split("\n");
+  return states.some((state) => /^\s*[^\sZ]/.test(state));
+}
+
+export function untilItWaitsForTheLock(run: StartedRun) {
+  return until(() => waitsForTheLock(run));
+}
+
+export function untilItPrints(run: StartedRun) {
+  return until(() => run.printed.stdout.includes("\n"));
+}
+
+export function isRunning(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}

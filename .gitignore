@@ -1,0 +1,4 @@
+node_modules/
+.session/
+.stryker-tmp/
+reports/mutation/

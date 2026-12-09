@@ -1,0 +1,82 @@
+const FILE_WITH_SLASH_COMMENTS = /\.(?:qnt|json)$/;
+const FILE_WITH_HASH_COMMENTS =
+  /\.(?:ya?ml|toml|sh)$|(?:^|\/)\.\w*ignore$|^\.husky\/[^/]+$/;
+const DOUBLE_QUOTED_STRING = /"(?:[^"\\]|\\.)*"/g;
+const INLINE_CODE = /(`+)(?!`).*?(?<!`)\1(?!`)/g;
+const OPENING_FENCE = /^\s*(`{3,}|~{3,})/;
+const CLOSING_FENCE = /^\s*(`{3,}|~{3,})\s*$/;
+const INTERPRETER_MARK = "#!";
+const EDITOR_MODE_MARK = "-*-";
+
+export function syntaxOf(file: string) {
+  if (FILE_WITH_SLASH_COMMENTS.test(file)) {
+    return "slash";
+  }
+  if (file.endsWith(".md")) {
+    return "markdown";
+  }
+  if (FILE_WITH_HASH_COMMENTS.test(file)) {
+    return "hash";
+  }
+  return undefined;
+}
+
+type Syntax = NonNullable<ReturnType<typeof syntaxOf>>;
+
+const COMMENT = {
+  slash: /\/\/|\/\*/,
+  hash: /^\s*#/,
+  markdown: /<!--/,
+} satisfies Record<Syntax, RegExp>;
+
+function closesFence(fence: string, openFence: string) {
+  return fence[0] === openFence[0] && fence.length >= openFence.length;
+}
+
+export function linesOutsideFences(lines: string[]) {
+  let openFence: string | undefined;
+  return lines.map((line) => {
+    if (openFence === undefined) {
+      openFence = OPENING_FENCE.exec(line)?.[1];
+      return openFence === undefined ? line : "";
+    }
+    const fence = CLOSING_FENCE.exec(line)?.[1];
+    if (fence !== undefined && closesFence(fence, openFence)) {
+      openFence = undefined;
+    }
+    return "";
+  });
+}
+
+function searchableLines(syntax: Syntax, lines: string[]) {
+  if (syntax === "slash") {
+    return lines.map((line) => line.replaceAll(DOUBLE_QUOTED_STRING, '""'));
+  }
+  if (syntax === "markdown") {
+    return linesOutsideFences(lines).map((line) =>
+      line.replaceAll(INLINE_CODE, ""),
+    );
+  }
+  return lines;
+}
+
+function isReadByTool(lines: string[], index: number) {
+  const isFirst = index === 0;
+  const followsInterpreter =
+    index === 1 && lines[0].startsWith(INTERPRETER_MARK);
+  const namesInterpreter = isFirst && lines[index].startsWith(INTERPRETER_MARK);
+  const setsEditorMode =
+    (isFirst || followsInterpreter) &&
+    lines[index].split(EDITOR_MODE_MARK).length > 2;
+  return namesInterpreter || setsEditorMode;
+}
+
+export function commentLineNumbers(syntax: Syntax, text: string) {
+  const lines = text.split("\n");
+  return searchableLines(syntax, lines).flatMap((line, index) => {
+    if (!COMMENT[syntax].test(line) || isReadByTool(lines, index)) {
+      return [];
+    }
+    return [index + 1];
+  });
+}

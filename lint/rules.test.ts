@@ -1,0 +1,356 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  outputOfTheLint,
+  reportsOfTheLint,
+} from "code-checks/scripts/lint-of-a-test";
+
+const settingsOfCodeChecks = fileURLToPath(
+  new URL("../oxlintrc.json", import.meta.url),
+);
+
+const sampleFolder = mkdtempSync(join(tmpdir(), "code-checks-rules-"));
+
+const samples = [
+  {
+    rule: "code-checks(no-comments)",
+    file: "comments.ts",
+    passes: [
+      "#!/usr/bin/env node",
+      '"use client";',
+      '/// <reference types="node" />',
+      "// @ts-check",
+      "// @ts-nocheck",
+      "// @ts-expect-error",
+      "export const first = 1;",
+      "// @ts-ignore",
+      "export const second = 2;",
+      "/* oxlint-disable no-console */",
+      "/* oxlint-enable no-console */",
+      "// oxlint-disable-next-line no-console",
+      "export const third = 3; // oxlint-disable-line no-console",
+      'export const marker = "// text inside a string is not a comment";',
+    ],
+    reported: [
+      "// an explanation for a person",
+      "/* a block explanation */",
+      "/** a docblock about what a function does */",
+      "export const fourth = 4; // an explanation at the end of a line",
+      "// TODO fix this later",
+      "// ts-expect-error without the @ sign",
+      "// eslint-disable-next-line no-console",
+      "/** @type {string} is read by no tool in a TypeScript file */",
+      "/** @param {string} name is not the @type an editor reads */",
+    ],
+  },
+  {
+    rule: "code-checks(no-comments)",
+    file: "comments.js",
+    passes: [
+      '/** @type {import("next").NextConfig} */',
+      "export const nextConfig = {};",
+    ],
+    reported: ["// an explanation in a JavaScript file"],
+  },
+  {
+    rule: "code-checks(no-return-type)",
+    file: "return-types.ts",
+    passes: [
+      "export function add(left: number, right: number) { return left + right; }",
+      'export function isText(value: unknown): value is string { return typeof value === "string"; }',
+      'export const isCount = (value: unknown): value is number => typeof value === "number";',
+      'export function assertText(value: unknown): asserts value is string { if (typeof value !== "string") throw new TypeError("not text"); }',
+      "export type Reader = (path: string) => Promise<string>;",
+      "export interface Store { read(key: string): string }",
+      "export declare function parse(text: string): unknown;",
+      "export function pick(value: string): string;",
+      "export function pick(value: unknown) { return value; }",
+    ],
+    reported: [
+      "export function double(value: number): number { return value * 2; }",
+      "export const triple = (value: number): number => value * 3;",
+      "export const half = function (value: number): number { return value / 2; };",
+      "export const shape = { area(side: number): number { return side * side; } };",
+      "export class Counter { next(current: number): number { return current + 1; } }",
+      'export async function load(): Promise<string> { return "x"; }',
+    ],
+  },
+  {
+    rule: "code-checks(no-initialized-variable-type)",
+    file: "variable-types.ts",
+    passes: [
+      "let cached: string | undefined;",
+      "export declare const version: string;",
+      'export const tabs = ["menus", "memo"] as const;',
+      "export const limits = { max: 3 } satisfies Record<string, number>;",
+      'export function greet(name: string, mark: string = "!") { return name + mark; }',
+      "for (const tab of tabs) cached = tab;",
+      "export const current = cached;",
+    ],
+    reported: [
+      "export const count: number = 1;",
+      'export let label: string = "a";',
+      "export const chunks: Buffer[] = [];",
+      "export const { max }: { max: number } = limits;",
+    ],
+  },
+  {
+    rule: "code-checks(no-intersection-type)",
+    file: "intersection-types.ts",
+    passes: [
+      "export interface Named { name: string }",
+      "export interface Aged { age: number }",
+      "export interface Person extends Named, Aged {}",
+      "export type NamedOrAged = Named | Aged;",
+      "export const bits = 1 & 3;",
+    ],
+    reported: [
+      "export type PersonAlias = Named & Aged;",
+      "export function nameOf(person: Named & Aged) { return person.name; }",
+      'export type RecipeId = string & { brand: "recipe" };',
+    ],
+  },
+  {
+    rule: "code-checks(no-environment-of-its-own)",
+    file: "starts-a-process.test.ts",
+    passes: [
+      'import { exec, execFile, execFileSync, execSync, fork, spawn, spawnSync, spawnSync as run } from "node:child_process";',
+      'import * as childProcess from "node:child_process";',
+      'import { spawnSync as spawnOfAnotherModule } from "a-module-of-processes";',
+      'spawnSync(process.execPath, ["a"], { env: { ...process.env, PATH: "x", NODE_TEST_CONTEXT: undefined } });',
+      'const options = { env: { PATH: "x" } }; spawnSync(process.execPath, ["a"], options);',
+      'JSON.stringify({ env: { PATH: "x" } });',
+      'spawnSync(process.execPath, ["a"], { cwd: "x" });',
+      'spawnSync(process.execPath, ["a"], { [name]: {} });',
+      'spawnOfAnotherModule("a", [], { env: {} });',
+      'childProcess.spawnSync("a", [], { cwd: "x", env: process.env });',
+      'import { spawn as spawnOfTheOldName } from "child_process";',
+      'import { ChildProcess as notAStarter } from "node:child_process";',
+      'notAStarter("a", [], { env: {} });',
+      'spawnSync("a", [], { [nameOfTheOption]: {} });',
+      'spawnSync("a", [], { [env]: {} });',
+      'makeAStarter()("a", [], { env: {} });',
+    ],
+    reported: [
+      'spawnSync(process.execPath, ["a"], { env: { PATH: "x" } });',
+      'spawn("a", [], { env: { ...environmentOfTheCase } });',
+      'spawn("a", [], { env: { ...{ PATH: process.env.PATH } } });',
+      'spawnSync("a", [], { env: { ...process.env, __STRYKER_ACTIVE_MUTANT__: undefined } });',
+      'spawnSync("a", [], { env: { ...process.env, "__STRYKER_ACTIVE_MUTANT__": undefined } });',
+      'exec("a", { env: {} });',
+      'execSync("a", { env: {} });',
+      'execFile("a", [], { env: {} });',
+      'execFileSync("a", [], { env: {} });',
+      'fork("a", [], { env: {} });',
+      'run("a", [], { env: {} });',
+      'childProcess.spawnSync("a", [], { env: {} });',
+      'spawn("a", { env: { PATH: "x" } });',
+      'fork("a", { env: {} });',
+      'spawnOfTheOldName("a", [], { env: {} });',
+      'spawnSync("a", [], { env: { ...environmentOfTheCase.env } });',
+      'spawnSync("a", [], { env: { ...process.argv } });',
+      'spawnSync("a", [], { ...optionsOfTheCase, env: {} });',
+      'spawnSync("a", [], { ["env"]: {} });',
+      'spawnSync("a", [], { env: { ...process.env, ["__STRYKER_ACTIVE_MUTANT__"]: undefined } });',
+      'spawnSync("a", [], { env: { PATH: "x" } satisfies NodeJS.ProcessEnv });',
+      'spawnSync("a", [], { env: { PATH: "x" } as const });',
+      'spawnSync("a", [], { env: ({ PATH: "x" } as const) satisfies object });',
+    ],
+  },
+  {
+    rule: "code-checks(no-environment-of-its-own)",
+    file: "starts-a-process.test.tsx",
+    passes: [
+      'import { spawnSync } from "node:child_process";',
+      'spawnSync("a", [], { env: {} });',
+    ],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-environment-of-its-own)",
+    file: "starts-a-process.ts",
+    passes: [
+      'import { spawnSync } from "node:child_process";',
+      'spawnSync("a", [], { env: {} });',
+    ],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-pnpm-in-a-test)",
+    file: "starts-pnpm.test.ts",
+    passes: [
+      'import { exec, execFile, execFileSync, execSync, execSync as runLine, fork, spawn, spawnSync as runSync } from "node:child_process";',
+      'import * as childProcess from "node:child_process";',
+      'import { spawnSync as spawnOfAnotherModule } from "a-module-of-processes";',
+      'runSync("node_modules/.bin/tsrs", ["--version"]);',
+      'runSync(process.execPath, ["script.ts"]);',
+      'runSync("pnpm-stand-in");',
+      'runSync("my-pnpm");',
+      "runSync();",
+      "execSync();",
+      "runSync(5);",
+      "runSync(`pnpm${suffixOfTheCase}`);",
+      'runSync("sh");',
+      'runSync("sh", wordsOfTheCase);',
+      'runSync("sh", ["pnpm install"]);',
+      'runSync("sh", ["-e", "pnpm install"]);',
+      'runSync("sh", ["-c"]);',
+      'runSync("fish", ["-c", "pnpm install"]);',
+      'runSync("shellcheck", ["-c", "pnpm install"]);',
+      'runSync("sh", ["x-c", "pnpm install"]);',
+      'runSync("sh", ["-c1", "pnpm install"]);',
+      'execSync("pnpm install" - 1);',
+      "execSync(`${toolOfTheCase} install`);",
+      'execSync("echo " + "pnpm");',
+      'runSync("sh", [, "-c"]);',
+      'runSync("sh", ["script.sh", "pnpm install"]);',
+      'runSync("node", ["-c", "pnpm install"]);',
+      'execSync("echo pnpm");',
+      'execSync("pnpmx run");',
+      'fork("pnpm");',
+      'spawnOfAnotherModule("pnpm", ["install"]);',
+      'runSync(commandOfTheCase, ["install"]);',
+    ],
+    reported: [
+      'runSync("pnpm", ["exec", "tsrs", "--version"]);',
+      'runSync("/opt/homebrew/bin/pnpm", ["install"]);',
+      'spawn("pnpm", ["install"]);',
+      'execFile("pnpm", ["install"]);',
+      'execFileSync("pnpm", ["install"]);',
+      'childProcess.spawnSync("pnpm", ["install"]);',
+      "runSync(`pnpm`, [`install`]);",
+      'execSync("pnpm run typecheck");',
+      'execSync("pnpm");',
+      'execSync("pnpm&&ls");',
+      'execSync("ls & pnpm install");',
+      'execSync("ls\\npnpm install");',
+      'execSync("CI=1 pnpm install");',
+      'execSync("NODE_ENV=test pnpm install");',
+      'execSync("CI=1  pnpm install");',
+      'runSync("sh", ["-ce", "pnpm install"]);',
+      'execSync("pn" + "pm install");',
+      'execSync("/opt/homebrew/bin/pnpm install");',
+      'runSync("bash", ["-lc", "pnpm install"]);',
+      'runSync("/bin/sh", ["-c", "pnpm install"]);',
+      "execSync(`pnpm install --dir ${folderOfTheCase}`);",
+      'execSync("pnpm install --dir " + folderOfTheCase);',
+      'runSync("sh", ["-c", `pnpm install ${folderOfTheCase}`]);',
+      'runSync("sh", [...optionsOfTheCase, "-c", "pnpm install"]);',
+      'exec("pnpm run typecheck");',
+      'runLine("pnpm install");',
+      'childProcess.execSync("pnpm install");',
+      'execSync("cd fixture && pnpm install");',
+      'execSync("true; pnpm install");',
+      'execSync("false || pnpm install");',
+      'execSync("ls | pnpm exec tsrs");',
+      'runSync("sh", ["-c", "pnpm exec tsrs --version"]);',
+      'runSync("bash", ["-c", "cd fixture && pnpm install"]);',
+      'execFileSync("zsh", ["-c", "pnpm install"]);',
+    ],
+  },
+  {
+    rule: "code-checks(no-pnpm-in-a-test)",
+    file: "starts-pnpm.ts",
+    passes: [
+      'import { execSync, spawnSync } from "node:child_process";',
+      'spawnSync("pnpm", ["install"]);',
+      'execSync("pnpm install");',
+    ],
+    reported: [],
+  },
+];
+
+function reportsOfThePlugin(target: string) {
+  return reportsOfTheLint(target, settingsOfCodeChecks).filter(({ code }) =>
+    code?.startsWith("code-checks("),
+  );
+}
+
+after(() => rmSync(sampleFolder, { recursive: true }));
+
+for (const { rule, file, passes, reported } of samples) {
+  test(`${rule} reports the breaking lines of ${file} and no other line`, () => {
+    const lines = [...passes, ...reported];
+    const target = join(sampleFolder, file);
+    writeFileSync(target, `${lines.join("\n")}\n`);
+    assert.deepEqual(
+      reportsOfThePlugin(target).map(({ code, line }) => ({
+        code,
+        source: lines[line - 1],
+      })),
+      reported.map((source) => ({ code: rule, source })),
+    );
+  });
+}
+
+test("the findings of a file come in the order of its lines when two rules report in turn", () => {
+  const target = join(sampleFolder, "two-rules.ts");
+  writeFileSync(
+    target,
+    [
+      "export const first: number = 1;",
+      "// an explanation for a person",
+      "export const second: number = 2;",
+      "// another explanation",
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual(reportsOfThePlugin(target), [
+    { code: "code-checks(no-initialized-variable-type)", line: 1 },
+    { code: "code-checks(no-comments)", line: 2 },
+    { code: "code-checks(no-initialized-variable-type)", line: 3 },
+    { code: "code-checks(no-comments)", line: 4 },
+  ]);
+});
+
+test("code-checks(no-pnpm-in-a-test) names the file and says to start the command from node_modules/.bin", () => {
+  const target = join(sampleFolder, "pnpm-message.test.ts");
+  writeFileSync(
+    target,
+    'import { spawnSync } from "node:child_process";\nspawnSync("pnpm", ["install"]);\n',
+  );
+  assert.match(
+    outputOfTheLint(["--format", "unix", target], settingsOfCodeChecks),
+    /pnpm-message\.test\.ts:2:\d+: Start the command from node_modules\/\.bin, not through pnpm/,
+  );
+});
+
+test("code-checks(no-environment-of-its-own) names the file and says to spread process.env first", () => {
+  const target = join(sampleFolder, "message.test.ts");
+  writeFileSync(
+    target,
+    'import { spawnSync } from "node:child_process";\nspawnSync("a", [], { env: {} });\n',
+  );
+  assert.match(
+    outputOfTheLint(["--format", "unix", target], settingsOfCodeChecks),
+    /message\.test\.ts:2:\d+: Spread process\.env first in the environment of a process that a test starts, and add to it/,
+  );
+});
+
+test("code-checks(no-environment-of-its-own) reports the line of the environment, not the line of the call", () => {
+  const target = join(sampleFolder, "lines.test.ts");
+  writeFileSync(
+    target,
+    [
+      'import { spawnSync } from "node:child_process";',
+      "spawnSync(",
+      '  "a",',
+      "  [],",
+      "  {",
+      "    env: {",
+      '      PATH: "x",',
+      "    },",
+      "  },",
+      ");",
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual(reportsOfThePlugin(target), [
+    { code: "code-checks(no-environment-of-its-own)", line: 6 },
+  ]);
+});
