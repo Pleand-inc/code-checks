@@ -10,17 +10,60 @@ const testFilesOfTheConfiguration = /(?: "[^"]*\*[^"]*")+$/;
 
 const rangeOfAFile = /:\d.*/;
 
-export function mutatedFilesOf(callerArguments: string[]) {
+const optionsOfTheCheck = {
+  mutate: { type: "string", short: "m", multiple: true },
+  survivors: { type: "boolean" },
+} as const;
+
+function parsedArgumentsOf(callerArguments: string[]) {
   return parseArgs({
     args: callerArguments,
-    options: { mutate: { type: "string", short: "m", multiple: true } },
+    options: optionsOfTheCheck,
     strict: false,
-  })
+    tokens: true,
+  });
+}
+
+export function givenNamesOf(callerArguments: string[]) {
+  return parsedArgumentsOf(callerArguments)
     .values.mutate?.flatMap((value) =>
       typeof value === "string" ? value.split(",") : [],
     )
-    .map((file) => file.replace(rangeOfAFile, ""))
-    .filter((file) => file !== "");
+    .filter((name) => name !== "");
+}
+
+export function mutatedFilesOf(callerArguments: string[]) {
+  return givenNamesOf(callerArguments)?.map((file) =>
+    file.replace(rangeOfAFile, ""),
+  );
+}
+
+export function survivorsAskedIn(callerArguments: string[]) {
+  return parsedArgumentsOf(callerArguments).values.survivors === true;
+}
+
+export function argumentsWithTheNames(
+  callerArguments: string[],
+  names: string[],
+) {
+  const optionsOfTheFiles = parsedArgumentsOf(callerArguments).tokens.flatMap(
+    (token) =>
+      token.kind === "option" && token.name in optionsOfTheCheck ? [token] : [],
+  );
+  const wordsOfTheFiles = new Set(
+    optionsOfTheFiles.flatMap((token) =>
+      token.inlineValue === false
+        ? [token.index, token.index + 1]
+        : [token.index],
+    ),
+  );
+  const first = Math.min(...wordsOfTheFiles);
+  return callerArguments.flatMap((word, index) => {
+    if (index === first) {
+      return ["--mutate", names.join(",")];
+    }
+    return wordsOfTheFiles.has(index) ? [] : [word];
+  });
 }
 
 export function commandOf(

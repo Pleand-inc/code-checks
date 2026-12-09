@@ -9,5 +9,5 @@
   "mutate": ["scripts/**/*.ts", "lint/**/*.ts", "!**/*.test.ts"],
   "tsconfigFile": "tsconfig.stryker-does-not-read.json",
   "ignorePatterns": [".session", "_apalache-out"],
-  "reporters": ["clear-text", "json"]
+  "reporters": ["progress-append-only", "clear-text", "json"]
 }

@@ -54,3 +54,31 @@ export function copyOfCodeChecksWith(programs: Record<string, string>) {
   }
   return copy;
 }
+
+export function gitOfATestIn(root: string, words: string[]) {
+  const run = spawnSync(
+    "git",
+    [
+      "-c",
+      "user.name=code-checks",
+      "-c",
+      "user.email=code-checks@example.invalid",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "-c",
+      "commit.gpgsign=false",
+      ...words,
+    ],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.equal(run.status, 0, run.stderr);
+}
+
+export function branchOfGitWith(files: Record<string, string>) {
+  const root = repositoryOfGitWith(files);
+  gitOfATestIn(root, ["checkout", "-q", "-b", "work"]);
+  gitOfATestIn(root, ["add", "-A"]);
+  gitOfATestIn(root, ["commit", "-q", "-m", "the base"]);
+  gitOfATestIn(root, ["update-ref", "refs/remotes/origin/develop", "HEAD"]);
+  return root;
+}
