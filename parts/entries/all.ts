@@ -327,7 +327,7 @@ export const entries = [
     layer: "L",
     summary:
       "Gives the kinds of mutants that stay, each with its number, its name, its sentence and the mutators that make it.",
-    owns: ["scripts/parts-of-code-checks.test.ts"],
+    owns: [],
     waits: [],
     stays: [],
     from: [],

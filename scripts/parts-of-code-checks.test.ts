@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { test } from "node:test";
 
 import { faultsOfParts } from "code-checks/parts/check";
@@ -12,6 +12,16 @@ const codeChecks = join(import.meta.dirname, "..");
 
 test("the list of the parts of code-checks has no fault", async () => {
   assert.deepEqual(await faultsOfParts(codeChecks), []);
+});
+
+test("the list of the parts of code-checks names this test file as an owner of no entry", async () => {
+  const thisTest = relative(codeChecks, import.meta.filename);
+  assert.deepEqual(
+    (await listIn(codeChecks)).entries
+      .filter(({ owns }) => owns.includes(thisTest))
+      .map(({ path }) => path),
+    [],
+  );
 });
 
 test("in code-checks, the mutation check of scripts/mutation-plan.ts runs the tests that the list of code-checks names as its owners, which reach it through code-checks/scripts/mutation-plan", async () => {
