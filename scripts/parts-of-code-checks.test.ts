@@ -3,13 +3,28 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { faultsOfParts } from "code-checks/parts/check";
+import { listIn, ownersOf } from "code-checks/parts/read";
 import { filesLeftOutOfTheCopiesIn } from "code-checks/scripts/copies-of-stryker";
+import { filesReachedBy } from "code-checks/scripts/tests-of-files";
 import { testFilesOutOfPlaceIn } from "code-checks/scripts/tracked-files";
 
 const codeChecks = join(import.meta.dirname, "..");
 
 test("the list of the parts of code-checks has no fault", async () => {
   assert.deepEqual(await faultsOfParts(codeChecks), []);
+});
+
+test("in code-checks, the mutation check of scripts/mutation-plan.ts runs the tests that the list of code-checks names as its owners, which reach it through code-checks/scripts/mutation-plan", async () => {
+  const owners =
+    ownersOf("scripts/mutation-plan.ts", (await listIn(codeChecks)).entries) ??
+    [];
+  assert.deepEqual(
+    owners.map((owner) => [
+      owner,
+      filesReachedBy(codeChecks, owner).has("scripts/mutation-plan.ts"),
+    ]),
+    [["scripts/mutation-plan.test.ts", true]],
+  );
 });
 
 test("the copies of StrykerJS of code-checks hold every file that git tracks and that is not a link", () => {
