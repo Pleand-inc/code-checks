@@ -7,8 +7,10 @@ import { repositoryOfGitWith } from "code-checks/scripts/repository-of-a-test";
 import {
   filesOfPatterns,
   filesReachedBy,
+  filesStartedBy,
+  isATestFile,
+  isATestFileInItsPlace,
   testFilesIn,
-  testFilesOf,
 } from "code-checks/scripts/tests-of-files";
 
 function importOf(name: string) {
@@ -34,6 +36,8 @@ const REPOSITORY = {
   "measurements/shell.measure.ts":
     'const script = join(import.meta.dirname, "..", "scripts", "measure.ts");\n',
   "scripts/a.test.ts": importOf("a"),
+  "hooks/out-of-place.test.ts": importOf("a"),
+  "lint/rules/nested.test.ts": importOf("a"),
   "scripts/measure.test.ts":
     'const measure = fileURLToPath(new URL("measure.ts", import.meta.url));\n',
   "scripts/case-rules.test.ts":
@@ -137,6 +141,18 @@ test("in code-checks, a test reaches a script that it imports through the name o
   );
 });
 
+test("a test reaches a module of parts/ in a folder at any depth that it imports through the name of the package", () => {
+  const rootWithAPart = repositoryOfGitWith({
+    "package.json": REPOSITORY["package.json"],
+    "parts/nested/a.ts": "",
+    "scripts/a.test.ts": 'import { x } from "home/parts/nested/a";\n',
+  });
+  assert.deepEqual(
+    [...filesReachedBy(rootWithAPart, "scripts/a.test.ts")],
+    ["parts/nested/a.ts"],
+  );
+});
+
 test("a test reaches no file outside the repository, though the file is there", () => {
   assert.deepEqual(reached("scripts/outside.test.ts"), []);
 });
@@ -150,9 +166,38 @@ test("a test reaches a hook that it names by a joined path, and the hook names n
   assert.deepEqual(reached("scripts/precommit.test.ts"), [".husky/pre-commit"]);
 });
 
-test("the test files are those of lint/ and scripts/, in the order of their paths", () => {
+function started(rootOfTheTest: string, testFile: string) {
+  return [...filesStartedBy(rootOfTheTest, testFile)].toSorted();
+}
+
+test("a test starts the files that it names by an address or by a joined path, and not the files that it imports or that a started file starts", () => {
+  assert.deepEqual(started(root, "scripts/measure.test.ts"), [
+    "scripts/measure.ts",
+  ]);
+  assert.deepEqual(started(root, "scripts/precommit.test.ts"), [
+    ".husky/pre-commit",
+  ]);
+  assert.deepEqual(started(root, "scripts/a.test.ts"), []);
+});
+
+test("a test starts what a module that it imports starts, at any depth", () => {
+  const rootWithAHelper = repositoryOfGitWith({
+    "package.json": REPOSITORY["package.json"],
+    "scripts/helper.ts": importOf("other-helper"),
+    "scripts/other-helper.ts":
+      'const program = new URL("program.ts", import.meta.url);\n',
+    "scripts/program.ts": "",
+    "scripts/through.test.ts": importOf("helper"),
+  });
+  assert.deepEqual(started(rootWithAHelper, "scripts/through.test.ts"), [
+    "scripts/program.ts",
+  ]);
+});
+
+test("the test files are those of lint/ and scripts/ at any depth, in the order of their paths", () => {
   assert.deepEqual(testFilesIn(root), [
     "lint/rules.test.ts",
+    "lint/rules/nested.test.ts",
     "scripts/a.test.ts",
     "scripts/case-rules.test.ts",
     "scripts/formatted.test.ts",
@@ -165,56 +210,25 @@ test("the test files are those of lint/ and scripts/, in the order of their path
   ]);
 });
 
-const REACHING_NOTHING = [
-  "scripts/helped.test.ts",
-  "scripts/hooks.test.ts",
-  "scripts/named.test.ts",
-  "scripts/outside.test.ts",
-  "scripts/precommit.test.ts",
-];
-
-test("a mutated file chooses the tests that reach it and the tests that reach no TypeScript file, and no other", () => {
-  assert.deepEqual(testFilesOf(root, ["scripts/c.ts"]), [
+test("a file is a test file by the ending .test.ts, and in its place under lint/ or scripts/ alone", () => {
+  const paths = [
+    "lint/a.test.ts",
     "scripts/a.test.ts",
-    ...REACHING_NOTHING,
-  ]);
-  assert.deepEqual(testFilesOf(root, ["lint/rules.ts"]), [
-    "lint/rules.test.ts",
-    ...REACHING_NOTHING,
-  ]);
-});
-
-test("two mutated files choose the tests of both", () => {
+    "hooks/a.test.ts",
+    "a.test.ts",
+    "scripts/a.ts",
+  ];
   assert.deepEqual(
-    testFilesOf(root, ["scripts/build-indexes.ts", "scripts/case-rules.ts"]),
-    [
-      "scripts/case-rules.test.ts",
-      "scripts/helped.test.ts",
-      "scripts/hooks.test.ts",
-      "scripts/measure.test.ts",
-      "scripts/named.test.ts",
-      "scripts/outside.test.ts",
-      "scripts/precommit.test.ts",
-    ],
+    paths.filter((path) => isATestFile(path)),
+    paths.slice(0, 4),
+  );
+  assert.deepEqual(
+    paths.filter((path) => isATestFileInItsPlace(path)),
+    paths.slice(0, 2),
   );
 });
 
-test("a mutated file that no test reaches, and no mutated file, choose every test", () => {
-  assert.deepEqual(
-    testFilesOf(root, ["scripts/untested.ts"]),
-    testFilesIn(root),
-  );
-  assert.deepEqual(testFilesOf(root, []), testFilesIn(root));
-});
-
-test("a named file that no test reaches runs every test, though another named file is reached", () => {
-  assert.deepEqual(
-    testFilesOf(root, ["scripts/c.ts", "scripts/untested.ts"]),
-    testFilesIn(root),
-  );
-});
-
-test("a pattern and a path that starts with ./ name the files that they match, an excluded pattern names none, and a named test file is no mutated file", () => {
+test("a pattern and a path that starts with ./ name the files that they match, and an excluded pattern names none", () => {
   assert.deepEqual(filesOfPatterns(root, ["./scripts/c.ts"]), ["scripts/c.ts"]);
   assert.deepEqual(
     filesOfPatterns(root, ["scripts/measure*.ts", "!scripts/measure.ts"]),
@@ -223,14 +237,6 @@ test("a pattern and a path that starts with ./ name the files that they match, a
       "scripts/measure.test.ts",
       "scripts/measure.ts",
     ],
-  );
-  assert.deepEqual(testFilesOf(root, ["./scripts/c.ts"]), [
-    "scripts/a.test.ts",
-    ...REACHING_NOTHING,
-  ]);
-  assert.deepEqual(
-    testFilesOf(root, ["scripts/measure-arguments.ts", "scripts/a.test.ts"]),
-    ["scripts/measure.test.ts", ...REACHING_NOTHING].toSorted(),
   );
 });
 
