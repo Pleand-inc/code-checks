@@ -22,7 +22,8 @@ import {
 } from "code-checks/scripts/tests-of-files";
 import * as z from "zod";
 
-const CODE_FILE = /^(?:scripts|lint|hooks)\/.+\.ts$/;
+const CODE_FILE = /^(?:scripts|lint|hooks|parts)\/.+\.ts$/;
+const FILE_OF_THE_LIST = /^parts\/entries\//;
 const IMPORT_OF_THE_LIST = /["'][^"'\s]+\/parts\/(?:entries\/[^"']*|kinds)["']/;
 const START_BY_NODE = /(?<=\bnode\s+"?)[^\s"]+\.ts/g;
 const PATH_OF_A_SUBMODULE = /^\s*path\s*=\s*(\S+)\s*$/gm;
@@ -185,7 +186,12 @@ export function changedCodeFilesIn(root: string) {
     ),
   ];
   return [...new Set(changed)]
-    .filter((file) => CODE_FILE.test(file) && !isATestFileInItsPlace(file))
+    .filter(
+      (file) =>
+        CODE_FILE.test(file) &&
+        !FILE_OF_THE_LIST.test(file) &&
+        !isATestFileInItsPlace(file),
+    )
     .toSorted();
 }
 

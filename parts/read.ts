@@ -28,9 +28,16 @@ function rowsOfForm<Row>(file: string, rows: unknown[], form: z.ZodType<Row>) {
   return parsed.data;
 }
 
+async function listedRowsIn(root: string) {
+  if (!existsSync(join(root, ENTRIES_FILE))) {
+    return [];
+  }
+  return entryRowsIn(root);
+}
+
 export async function listIn(root: string, kindRows: unknown[] = kinds) {
   return {
-    entries: rowsOfForm(ENTRIES_FILE, await entryRowsIn(root), entryForm),
+    entries: rowsOfForm(ENTRIES_FILE, await listedRowsIn(root), entryForm),
     kinds: rowsOfForm(KINDS_FILE, kindRows, kindForm),
   };
 }

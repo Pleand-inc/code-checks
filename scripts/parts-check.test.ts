@@ -284,6 +284,30 @@ test("two kinds of one number are named once with the number", async () => {
   );
 });
 
+test("a kind whose mutators hold a name that StrykerJS does not have is named with the kind and the field", async () => {
+  assert.deepEqual(
+    fieldsNamedIn(
+      await faultsOf(
+        [ENTRY_OF_A],
+        [{ ...KIND, mutators: ["StringLiteral", "NoSuchMutator"] }],
+      ),
+    ),
+    [`${KINDS}: kind S-1: mutators`],
+  );
+});
+
+test("in a repository that holds a parts/kinds.ts of its own with a kind S-10, an entry that names S-10 is named with the kind, since the kinds are those of code-checks", async () => {
+  const root = branchWith(
+    [{ ...ENTRY_OF_A, stays: [{ code: '"utf8"', kind: "S-10" }] }],
+    {
+      "parts/kinds.ts": `export const kinds = ${JSON.stringify([{ ...KIND, number: "S-10" }])};\n`,
+    },
+  );
+  assert.deepEqual(await faultsOfParts(root), [
+    `${ENTRIES}: scripts/a.ts: stays: S-10 is not a kind of ${KINDS}`,
+  ]);
+});
+
 test("a mutant that stays and names a kind that does not exist is named with the entry and the kind", async () => {
   assert.deepEqual(
     await faultsOf(
@@ -322,6 +346,13 @@ test("a list whose entry is out of its form is refused with the file and the fac
       message: /^parts\/entries\/all\.ts: [\s\S]*layer/,
     },
   );
+});
+
+test("a repository without parts/entries/all.ts lists no entry", async () => {
+  assert.deepEqual(await listIn(repositoryOfGitWith({}), [KIND]), {
+    entries: [],
+    kinds: [KIND],
+  });
 });
 
 test("kinds out of their form are refused with the file of the kinds of code-checks and the field", async () => {
@@ -386,15 +417,20 @@ test("a script outside parts/ that imports a file of parts/entries/ or parts/kin
   );
 });
 
-test("a code file of scripts/, lint/ or hooks/ that the branch changed in a commit, as a new file or without a commit, and that no entry names, is named", async () => {
+test("a code file of scripts/, lint/, hooks/ or parts/ that the branch changed in a commit, as a new file or without a commit, and that no entry names, is named", async () => {
   const root = branchWith([ENTRY_OF_A], { "hooks/foo.ts": "" });
   writeFilesIn(root, { "scripts/foo.ts": "" });
   gitOfATestIn(root, ["add", "scripts/foo.ts"]);
   gitOfATestIn(root, ["commit", "-q", "-m", "a change"]);
-  writeFilesIn(root, { "lint/foo.ts": "", "hooks/foo.ts": "export {};\n" });
+  writeFilesIn(root, {
+    "lint/foo.ts": "",
+    "hooks/foo.ts": "export {};\n",
+    "parts/foo.ts": "",
+  });
   assert.deepEqual(await faultsOfParts(root, [KIND]), [
     "hooks/foo.ts: the branch changed it, and no entry names it",
     "lint/foo.ts: the branch changed it, and no entry names it",
+    "parts/foo.ts: the branch changed it, and no entry names it",
     "scripts/foo.ts: the branch changed it, and no entry names it",
   ]);
 });
@@ -414,9 +450,10 @@ test("a code file that the branch changed and that an entry names has no fault",
   assert.deepEqual(await faultsOfParts(root, [KIND]), []);
 });
 
-test("a test file, the snapshot of a test, and a file outside scripts/, lint/ and hooks/ such as a script of a skill, that the branch changed need no entry", async () => {
+test("a test file, the snapshot of a test, the list of parts/entries/, and a file outside scripts/, lint/, hooks/ and parts/ such as a script of a skill, that the branch changed need no entry", async () => {
   const root = branchWith([ENTRY_OF_A]);
   writeFilesIn(root, {
+    [ENTRIES]: `export const entries = ${JSON.stringify([ENTRY_OF_A], null, 2)};\n`,
     "scripts/foo.test.ts": "",
     "scripts/foo.test.ts.snapshot": "",
     "skills/a-skill/scripts/run.ts": "",

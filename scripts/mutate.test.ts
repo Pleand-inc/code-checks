@@ -102,6 +102,15 @@ test("each file without an entry is named on a line of its own, ends the check w
   assert.equal(check.started(), false);
 });
 
+test("in a repository without parts/entries/all.ts, a file named in --mutate is named, ends the check with the status 2 and starts no StrykerJS", () => {
+  const root = repositoryOfTheCheck();
+  rmSync(join(root, "parts/entries/all.ts"));
+  const check = checkIn(root, ["--mutate", "scripts/a.ts"]);
+  assert.equal(check.status, 2);
+  assert.match(check.stderr, /scripts\/a\.ts/);
+  assert.equal(check.started(), false);
+});
+
 test("a pattern of --mutate gives the files that it matches without the test files, and a path that starts with ./ is read without it", () => {
   const root = repositoryOfTheCheck(
     filesOfTheList([PART_A, { ...PART_B, owns: PART_A.owns }]),
