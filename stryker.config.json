@@ -6,7 +6,12 @@
   },
   "concurrency": 3,
   "timeoutMS": 30000,
-  "mutate": ["scripts/**/*.ts", "lint/**/*.ts", "!**/*.test.ts"],
+  "mutate": [
+    "parts/**/*.ts",
+    "scripts/**/*.ts",
+    "lint/**/*.ts",
+    "!**/*.test.ts"
+  ],
   "tsconfigFile": "tsconfig.stryker-does-not-read.json",
   "ignorePatterns": [".session", "_apalache-out"],
   "reporters": ["progress-append-only", "clear-text", "json"]

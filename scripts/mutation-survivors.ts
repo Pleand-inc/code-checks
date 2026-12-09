@@ -1,6 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 
+import { statuses } from "code-checks/scripts/mutation-facts";
 import * as z from "zod";
 
 export const PATH_OF_THE_REPORT = "reports/mutation/mutation.json";
@@ -16,7 +17,9 @@ const reportOfStryker = z.object({
       source: z.string(),
       mutants: z.array(
         z.object({
-          status: z.string(),
+          id: z.string(),
+          mutatorName: z.string(),
+          status: z.enum(statuses),
           location: z.object({ start: positionInAFile, end: positionInAFile }),
         }),
       ),
@@ -24,9 +27,15 @@ const reportOfStryker = z.object({
   ),
 });
 
+const reportOfARun = z.looseObject({
+  files: z.record(z.string(), z.unknown()),
+});
+
 type ReportOfStryker = z.infer<typeof reportOfStryker>;
 
-type FileOfAReport = ReportOfStryker["files"][string];
+export type FileOfAReport = ReportOfStryker["files"][string];
+
+export type MutantOfAReport = FileOfAReport["mutants"][number];
 
 export function reportIn(root: string) {
   try {
@@ -36,6 +45,34 @@ export function reportIn(root: string) {
   } catch {
     throw new Error(`no report to read: ${PATH_OF_THE_REPORT}`);
   }
+}
+
+export function reportOfARunIn(root: string) {
+  return reportOfARun.parse(
+    JSON.parse(readFileSync(join(root, PATH_OF_THE_REPORT), "utf8")),
+  );
+}
+
+export function keepTheReportOfTheRunsIn(
+  root: string,
+  reports: z.infer<typeof reportOfARun>[],
+) {
+  writeFileSync(
+    join(root, PATH_OF_THE_REPORT),
+    JSON.stringify({
+      ...reports.at(-1),
+      files: Object.fromEntries(
+        reports.flatMap(({ files }) => Object.entries(files)),
+      ),
+    }),
+  );
+}
+
+export function filesOfTheReport(root: string, report: ReportOfStryker) {
+  return Object.entries(report.files).map(([name, file]) => ({
+    path: isAbsolute(name) ? relative(root, name) : name,
+    file,
+  }));
 }
 
 function survivorsOf(file: FileOfAReport) {
@@ -48,20 +85,13 @@ export function holdsASurvivor(report: ReportOfStryker) {
   );
 }
 
-function rangeOf(
-  path: string,
-  { start, end }: FileOfAReport["mutants"][number]["location"],
-) {
+function rangeOf(path: string, { start, end }: MutantOfAReport["location"]) {
   return `${path}:${start.line}:${start.column - 1}-${end.line}:${end.column - 1}`;
 }
 
 export function survivorsIn(root: string, report: ReportOfStryker) {
-  const files = Object.entries(report.files)
-    .map(([name, file]) => ({
-      path: isAbsolute(name) ? relative(root, name) : name,
-      file,
-      survivors: survivorsOf(file),
-    }))
+  const files = filesOfTheReport(root, report)
+    .map(({ path, file }) => ({ path, file, survivors: survivorsOf(file) }))
     .filter(({ survivors }) => survivors.length > 0);
   const gone = files.filter(({ path }) => !existsSync(join(root, path)));
   const names = files
