@@ -583,9 +583,9 @@ test("a file that a script of package.json, a command of .claude/settings.json o
   assert.deepEqual(
     await faultsOf(
       [
-        programEntryOf("scripts/run.ts"),
-        programEntryOf("hooks/stop.ts"),
         programEntryOf("hooks/start.ts"),
+        programEntryOf("hooks/stop.ts"),
+        programEntryOf("scripts/run.ts"),
       ],
       [KIND],
       {
@@ -606,7 +606,7 @@ test("a file that a script of package.json, a command of .claude/settings.json o
         "hooks/start.ts": "",
       },
     ),
-    ["scripts/run.ts", "hooks/stop.ts", "hooks/start.ts"].map(
+    ["hooks/start.ts", "hooks/stop.ts", "scripts/run.ts"].map(
       (path) =>
         `${ENTRIES}: ${path}: a program entry, and no owner starts it by its path`,
     ),
@@ -754,4 +754,146 @@ test("without docs/principles.md every number of a principle is named", async ()
   assert.deepEqual(await faultsOf([{ ...ENTRY_OF_A, from: ["M-1"] }], [KIND]), [
     `${ENTRIES}: scripts/a.ts: M-1 is not a principle of docs/principles.md`,
   ]);
+});
+
+function faultsOfAListOf(paths: string[]) {
+  return faultsOf(
+    paths.map((path) => ({ ...ENTRY_OF_A, path, owns: [] })),
+    [KIND],
+    Object.fromEntries(paths.map((path) => [path, ""])),
+  );
+}
+
+function pathsNamedIn(faults: string[]) {
+  return faults.map((fault) => fault.split(": ")[1]);
+}
+
+function goesRightAfter(path: string, above: string) {
+  return `${ENTRIES}: ${path}: out of the order of the paths; it goes right after ${above}`;
+}
+
+function goesFirst(path: string, below: string) {
+  return `${ENTRIES}: ${path}: out of the order of the paths; it goes first, before ${below}`;
+}
+
+test("an entry above an entry of a smaller path is out of the order of the paths", async () => {
+  assert.deepEqual(await faultsOfAListOf(["scripts/b.ts", "scripts/a.ts"]), [
+    goesFirst("scripts/a.ts", "scripts/b.ts"),
+  ]);
+});
+
+test("paths that differ in the case of a letter, in a separator or in the digits of a number, in the order of their code units, have no fault of the order", async () => {
+  assert.deepEqual(
+    await faultsOfAListOf([
+      "lint/Z.ts",
+      "lint/a-b.ts",
+      "lint/a.ts",
+      "lint/a/b.ts",
+      "lint/a10.ts",
+      "lint/a2.ts",
+    ]),
+    [],
+  );
+});
+
+test("two entries of one path next to each other have no fault of the order", async () => {
+  const faults = await faultsOfAListOf(["scripts/a.ts", "scripts/a.ts"]);
+  assert.deepEqual(
+    faults.filter((fault) => fault.includes("out of the order of the paths")),
+    [],
+  );
+});
+
+test("of an entry at the top of a list in order, that entry alone is named as out of the order", async () => {
+  assert.deepEqual(
+    pathsNamedIn(
+      await faultsOfAListOf([
+        "scripts/d.ts",
+        "scripts/a.ts",
+        "scripts/b.ts",
+        "scripts/c.ts",
+      ]),
+    ),
+    ["scripts/d.ts"],
+  );
+});
+
+test("of the two smallest paths at the bottom of the list, the smaller one last, both are named, the smaller first", async () => {
+  assert.deepEqual(
+    pathsNamedIn(
+      await faultsOfAListOf([
+        "scripts/c.ts",
+        "scripts/d.ts",
+        "scripts/e.ts",
+        "scripts/b.ts",
+        "scripts/a.ts",
+      ]),
+    ),
+    ["scripts/a.ts", "scripts/b.ts"],
+  );
+});
+
+test("of two entries added at the end, where two entries above them could move in their place, the two added alone are named", async () => {
+  assert.deepEqual(
+    pathsNamedIn(
+      await faultsOfAListOf([
+        "scripts/a.ts",
+        "scripts/d.ts",
+        "scripts/e.ts",
+        "scripts/b.ts",
+        "scripts/c.ts",
+      ]),
+    ),
+    ["scripts/b.ts", "scripts/c.ts"],
+  );
+});
+
+test("an entry added below its place goes right after the entry of the greatest path that comes before its own", async () => {
+  assert.deepEqual(
+    await faultsOfAListOf([
+      "scripts/a.ts",
+      "scripts/c.ts",
+      "scripts/d.ts",
+      "scripts/b.ts",
+    ]),
+    [goesRightAfter("scripts/b.ts", "scripts/a.ts")],
+  );
+});
+
+test("an entry goes right after the entry of the greatest path that comes before its own, though that entry moves", async () => {
+  assert.deepEqual(
+    await faultsOfAListOf([
+      "scripts/z.ts",
+      "scripts/y.ts",
+      "scripts/a.ts",
+      "scripts/b.ts",
+    ]),
+    [
+      goesRightAfter("scripts/y.ts", "scripts/b.ts"),
+      goesRightAfter("scripts/z.ts", "scripts/y.ts"),
+    ],
+  );
+});
+
+test("an entry whose path comes first goes first, before the entry of the smallest other path", async () => {
+  assert.deepEqual(
+    await faultsOfAListOf(["scripts/b.ts", "scripts/c.ts", "scripts/a.ts"]),
+    [goesFirst("scripts/a.ts", "scripts/b.ts")],
+  );
+});
+
+test("an entry that goes first goes before the entry of the smallest other path, though that entry moves", async () => {
+  assert.deepEqual(
+    await faultsOfAListOf([
+      "scripts/c.ts",
+      "scripts/d.ts",
+      "scripts/e.ts",
+      "scripts/b.ts",
+      "scripts/a.ts",
+    ]),
+    [
+      goesFirst("scripts/a.ts", "scripts/b.ts"),
+      goesRightAfter("scripts/b.ts", "scripts/a.ts"),
+    ],
+  );
 });
