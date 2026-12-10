@@ -11,8 +11,10 @@ const RULES_OF_THE_PLUGIN = [
   "no-environment-of-its-own",
   "no-initialized-variable-type",
   "no-intersection-type",
+  "no-literal-union-in-a-parameter",
   "no-pnpm-in-a-test",
   "no-return-type",
+  "no-shape-written-twice",
 ];
 
 const settingsInUse = z.object({

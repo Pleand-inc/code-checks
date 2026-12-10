@@ -232,6 +232,94 @@ function pnpmVisitor(context: Context) {
   });
 }
 
+const calleesOfAnObjectSchema = new Set([
+  "z.object",
+  "z.looseObject",
+  "z.strictObject",
+]);
+const closingBrackets = new Set(["}", ")", "]"]);
+const separatorAtTheEnd = / [;,]$/;
+
+function shapeVisitor(context: Context) {
+  const textsOfTheShapesBefore = new Set<string>();
+  const tokensOf = (node: ESTree.Node) =>
+    context.sourceCode.getTokens(node).map(({ value }) => value);
+  const textToCompareOf = (shape: ESTree.Node) =>
+    tokensOf(shape).reduce(
+      (text, token) =>
+        `${closingBrackets.has(token) ? text.replace(separatorAtTheEnd, "") : text} ${token}`,
+    );
+  const reportALaterOne = (shape: ESTree.Node) => {
+    const text = textToCompareOf(shape);
+    if (textsOfTheShapesBefore.has(text))
+      context.report({
+        node: shape,
+        message:
+          "This shape is written earlier in the file. Declare it once with a name, and use the name in each place.",
+      });
+    textsOfTheShapesBefore.add(text);
+  };
+  return {
+    TSTypeLiteral(literal: ESTree.TSTypeLiteral) {
+      if (literal.members.length > 0) reportALaterOne(literal);
+    },
+    TSInterfaceBody(body: ESTree.TSInterfaceBody) {
+      if (body.body.length > 0) reportALaterOne(body);
+    },
+    CallExpression(call: ESTree.CallExpression) {
+      if (calleesOfAnObjectSchema.has(tokensOf(call.callee).join("")))
+        reportALaterOne(call);
+    },
+  };
+}
+
+function typeOfAParameter(parameter: ESTree.ParamPattern) {
+  const pattern =
+    parameter.type === "TSParameterProperty" ? parameter.parameter : parameter;
+  const named = pattern.type === "AssignmentPattern" ? pattern.left : pattern;
+  return named.typeAnnotation?.typeAnnotation;
+}
+
+function isAUnionOfLiterals(type: ESTree.TSType | undefined) {
+  if (type?.type !== "TSUnionType") return false;
+  const notLiterals = type.types.filter(
+    (member) => member.type !== "TSLiteralType",
+  );
+  return (
+    type.types.length - notLiterals.length >= 2 &&
+    notLiterals.every((member) => member.type === "TSUndefinedKeyword")
+  );
+}
+
+type HolderOfParameters = Extract<
+  ESTree.Node,
+  { params: ESTree.ParamPattern[] }
+>;
+
+function unionVisitor(context: Context) {
+  const reportTheUnionsOf = ({ params }: HolderOfParameters) => {
+    for (const parameter of params)
+      if (isAUnionOfLiterals(typeOfAParameter(parameter)))
+        context.report({
+          node: parameter,
+          message:
+            "Do not write a union of literals in the place of a parameter. Declare the union once with a name, or make it from the type or the list that holds its values.",
+        });
+  };
+  return {
+    FunctionDeclaration: reportTheUnionsOf,
+    FunctionExpression: reportTheUnionsOf,
+    ArrowFunctionExpression: reportTheUnionsOf,
+    TSDeclareFunction: reportTheUnionsOf,
+    TSEmptyBodyFunctionExpression: reportTheUnionsOf,
+    TSFunctionType: reportTheUnionsOf,
+    TSConstructorType: reportTheUnionsOf,
+    TSMethodSignature: reportTheUnionsOf,
+    TSCallSignatureDeclaration: reportTheUnionsOf,
+    TSConstructSignatureDeclaration: reportTheUnionsOf,
+  };
+}
+
 const plugin = {
   meta: { name: "code-checks" },
   rules: {
@@ -274,6 +362,8 @@ const plugin = {
         },
       }),
     },
+    "no-shape-written-twice": { create: shapeVisitor },
+    "no-literal-union-in-a-parameter": { create: unionVisitor },
   },
 } satisfies Plugin;
 
