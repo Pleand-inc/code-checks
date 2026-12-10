@@ -117,6 +117,58 @@ function faultsOfFiles(root: string, entries: Entry[]) {
   ];
 }
 
+interface RunInOrder {
+  index: number;
+  path: string;
+  length: number;
+}
+
+function longestRunsInOrderFrom(paths: string[]) {
+  return paths
+    .reduceRight((below, path, index) => {
+      const lengths = below
+        .filter((run) => path <= run.path)
+        .map(({ length }) => length);
+      below.push({ index, path, length: 1 + Math.max(0, ...lengths) });
+      return below;
+    }, new Array<RunInOrder>())
+    .toReversed();
+}
+
+function indicesThatStay(paths: string[]) {
+  const runs = longestRunsInOrderFrom(paths);
+  const longest = Math.max(...runs.map(({ length }) => length));
+  return runs
+    .reduce((staying, run) => {
+      if (run.length === longest - staying.length) {
+        staying.push(run);
+      }
+      return staying;
+    }, new Array<RunInOrder>())
+    .map(({ index }) => index);
+}
+
+function placeOf(path: string, paths: string[]) {
+  const smaller = paths.filter((other) => other < path).toSorted();
+  if (smaller.length === 0) {
+    const greater = paths.filter((other) => other > path).toSorted();
+    return `it goes first, before ${greater[0]}`;
+  }
+  return `it goes right after ${smaller.at(-1)}`;
+}
+
+function faultsOfTheOrder(entries: Entry[]) {
+  const paths = entries.map(({ path }) => path);
+  const staying = new Set(indicesThatStay(paths));
+  return paths
+    .filter((_, index) => !staying.has(index))
+    .toSorted()
+    .map(
+      (path) =>
+        `${ENTRIES_FILE}: ${path}: out of the order of the paths; ${placeOf(path, paths)}`,
+    );
+}
+
 function faultsOfKinds(rows: unknown[], entries: Entry[]) {
   const kinds = rowsOfForm(rows, kindForm);
   const numbers = kinds.map(({ number }) => number);
@@ -345,6 +397,7 @@ export async function faultsOfParts(
   return [
     ...faultsOfFaces(entryRows),
     ...faultsOfFiles(root, entries),
+    ...faultsOfTheOrder(entries),
     ...faultsOfKinds(kindRows, entries),
     ...faultsOfImports(root),
     ...faultsOfChangedFiles(root, entries),
