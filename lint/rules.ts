@@ -232,7 +232,7 @@ function pnpmVisitor(context: Context) {
   });
 }
 
-const whiteSpace = /\s+/g;
+const whiteSpace = /\s/g;
 const calleesOfAnObjectSchema = new Set([
   "z.object",
   "z.looseObject",
@@ -240,33 +240,29 @@ const calleesOfAnObjectSchema = new Set([
 ]);
 
 function shapeVisitor(context: Context) {
+  const textsOfTheShapesBefore = new Set<string>();
   const textWithoutWhiteSpaceOf = (node: ESTree.Node) =>
     context.sourceCode.getText(node).replaceAll(whiteSpace, "");
-  const reporterOfALaterOne = () => {
-    const texts = new Set<string>();
-    return (shape: ESTree.Node) => {
-      const text = textWithoutWhiteSpaceOf(shape);
-      if (texts.has(text))
-        context.report({
-          node: shape,
-          message:
-            "This shape is written earlier in the file. Declare it once with a name, and use the name in both places.",
-        });
-      texts.add(text);
-    };
+  const reportALaterOne = (shape: ESTree.Node) => {
+    const text = textWithoutWhiteSpaceOf(shape);
+    if (textsOfTheShapesBefore.has(text))
+      context.report({
+        node: shape,
+        message:
+          "This shape is written earlier in the file. Declare it once with a name, and use the name in each place.",
+      });
+    textsOfTheShapesBefore.add(text);
   };
-  const reportALaterObjectType = reporterOfALaterOne();
-  const reportALaterSchema = reporterOfALaterOne();
   return {
     TSTypeLiteral(literal: ESTree.TSTypeLiteral) {
-      if (literal.members.length > 0) reportALaterObjectType(literal);
+      if (literal.members.length > 0) reportALaterOne(literal);
     },
     TSInterfaceBody(body: ESTree.TSInterfaceBody) {
-      if (body.body.length > 0) reportALaterObjectType(body);
+      if (body.body.length > 0) reportALaterOne(body);
     },
     CallExpression(call: ESTree.CallExpression) {
       if (calleesOfAnObjectSchema.has(textWithoutWhiteSpaceOf(call.callee)))
-        reportALaterSchema(call);
+        reportALaterOne(call);
     },
   };
 }

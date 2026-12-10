@@ -279,11 +279,13 @@ const samples = [
       "export const line = z.looseObject({ type: z.string() });",
       "export const row = z.object({ type: z.string() });",
       "export const entry = z.strictObject({ type: z.string() });",
+      "export const empty = z.object({});",
     ],
     reported: [
       "export const part = z.looseObject({ type: z.string() });",
       "export const cell = z.object({ type: z.string() });",
       "export const item = z.strictObject({ type: z.string() });",
+      "export const alsoEmpty = z.object({});",
     ],
   },
   {
@@ -374,7 +376,7 @@ const samples = [
   {
     rule: "code-checks(no-literal-union-in-a-parameter)",
     file: "unions-in-parameters.ts",
-    passes: [],
+    passes: ["export function sendAnything(kind) { return kind; }"],
     reported: [
       'export function send(kind: "assistant" | "user") { return kind; }',
       'export const sent = (kind: "assistant" | "user") => kind;',
