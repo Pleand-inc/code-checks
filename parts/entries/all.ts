@@ -2,30 +2,76 @@ import type { Entry } from "code-checks/parts/forms";
 
 export const entries = [
   {
-    path: "scripts/when-the-machine-has-room.ts",
-    layer: "E",
+    path: "lint/rules.ts",
+    layer: "R",
     summary:
-      "Starts a command once the machine has room for the processes that it asks for.",
-    owns: [
-      "scripts/when-the-machine-has-room.test.ts",
-      "scripts/waiting-for-room.test.ts",
+      "The Oxlint plugin code-checks, whose rules report a comment, a return type, the type of a variable that has a value, an intersection type, an environment of its own or pnpm in a process that a test starts, an object shape that a file writes twice, and a union of literals in the place of a parameter.",
+    owns: ["lint/rules.test.ts"],
+    waits: [],
+    stays: [
+      { code: 'property.key.type === "Identifier"', kind: "S-2" },
+      { code: 'node.object.type === "Identifier"', kind: "S-2" },
+      { code: 'callee.object.type === "Identifier"', kind: "S-2" },
+      { code: 'specifier.imported.type === "Identifier"', kind: "S-2" },
     ],
-    waits: [
+    from: [],
+  },
+  {
+    path: "parts/check.ts",
+    layer: "L",
+    summary:
+      "Finds the faults of the list of parts against the files of a repository.",
+    owns: ["scripts/parts-check.test.ts"],
+    waits: [],
+    stays: [
+      { code: "!existsSync(file)) {\n    return [];", kind: "S-5" },
+      { code: "new Array<RunInOrder>())\n    .toReversed()", kind: "S-5" },
+    ],
+    from: [],
+  },
+  {
+    path: "parts/forms.ts",
+    layer: "L",
+    summary: "Gives the forms of an entry and of a kind of mutant that stays.",
+    owns: ["scripts/parts-check.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "parts/kinds.ts",
+    layer: "L",
+    summary:
+      "Gives the kinds of mutants that stay, each with its number, its name, its sentence and the mutators that make it.",
+    owns: [],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "parts/read.ts",
+    layer: "L",
+    summary:
+      "Reads the list of parts: the entry, the owners and the mutants that stay of a path, a kind by its number, and the numbers of the principles.",
+    owns: ["scripts/parts-check.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/copies-of-stryker.ts",
+    layer: "L",
+    summary:
+      "Reads ignorePatterns of stryker.config.json as StrykerJS reads them, and names each tracked file that is not a link and that a pattern leaves out of its copies.",
+    owns: ["scripts/copies-of-stryker.test.ts"],
+    waits: [],
+    stays: [
+      { code: "z.array(z.string()).default([])", kind: "S-5" },
       {
-        on: "room on the machine for the processes that it asks for",
-        bound:
-          "the minutes of MACHINE_ROOM_WAIT_MINUTES, 60 when it is not set, after which it ends with the status 75",
-      },
-      {
-        on: "the lock of the ledger, which lockf holds",
-        bound: "none of time; a signal ends the wait at once",
-      },
-      {
-        on: "the end of the command that it starts",
-        bound: "none of time; a signal is passed on to the command",
+        code: 'readFileSync(join(root, "stryker.config.json"), "utf8")',
+        kind: "S-1",
       },
     ],
-    stays: [{ code: "Date.now() >= end", kind: "S-4" }],
     from: [],
   },
   {
@@ -41,6 +87,16 @@ export const entries = [
           "none in the code; StrykerJS ends a test that waits past timeoutMS of stryker.config.json",
       },
     ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/lines-of-the-branch.ts",
+    layer: "L",
+    summary:
+      "Gives the merge base of HEAD and origin/develop, and the ranges of the lines that the branch added or changed in a file named without a range.",
+    owns: ["scripts/lines-of-the-branch.test.ts"],
+    waits: [],
     stays: [],
     from: [],
   },
@@ -61,76 +117,13 @@ export const entries = [
     from: [],
   },
   {
-    path: "scripts/mutation-facts.ts",
+    path: "scripts/mutate-arguments.ts",
     layer: "L",
     summary:
-      "Gives the facts of a part and of a mutant that the decisions of the mutation check read, and the forms of a plan and of a reading.",
-    owns: ["scripts/mutation-plan.test.ts", "scripts/mutation-reading.test.ts"],
+      "Reads the names of --mutate and --survivors from the arguments of the check, puts the names of a run in their place, and writes the command of the tests of a run.",
+    owns: ["scripts/mutate-arguments.test.ts"],
     waits: [],
-    stays: [],
-    from: [],
-  },
-  {
-    path: "scripts/mutation-plan.ts",
-    layer: "L",
-    summary:
-      "Decides from the facts of a part whether the mutation check runs it, on its whole file or on the lines of the branch, and with which tests.",
-    owns: ["scripts/mutation-plan.test.ts"],
-    waits: [],
-    stays: [],
-    from: [],
-  },
-  {
-    path: "scripts/mutation-reading.ts",
-    layer: "L",
-    summary:
-      "Reads the mutants of a part into the counts killed, needs a check, stays as a known kind and needs an act, and finds the mutants that stay that matched no survivor.",
-    owns: ["scripts/mutation-reading.test.ts"],
-    waits: [],
-    stays: [],
-    from: [],
-  },
-  {
-    path: "scripts/mutation-principles.ts",
-    layer: "L",
-    summary:
-      "Tells whether a plan keeps the principles M-1 and M-4 and whether a reading keeps M-2 and M-3.",
-    owns: [
-      "scripts/mutation-principles.test.ts",
-      "scripts/mutation-principles-second.test.ts",
-    ],
-    waits: [],
-    stays: [{ code: "reads.every(", kind: "S-7" }],
-    from: [],
-  },
-  {
-    path: "scripts/mutation-principles-second.ts",
-    layer: "L",
-    summary:
-      "Tells, written from the sentences of the principles apart from the first predicates, whether a plan keeps M-1 and M-4 and whether a reading keeps M-2 and M-3.",
-    owns: ["scripts/mutation-principles-second.test.ts"],
-    waits: [],
-    stays: [{ code: "readings.every(", kind: "S-7" }],
-    from: [],
-  },
-  {
-    path: "scripts/tests-of-files.ts",
-    layer: "L",
-    summary:
-      "Gives the files that a test reaches and the files that it starts, tells a test file and one that stands under lint/ or scripts/, and gives those test files and the files that patterns match.",
-    owns: ["scripts/tests-of-files.test.ts"],
-    waits: [],
-    stays: [
-      {
-        code: 'readFileSync(join(root, "package.json"), "utf8")',
-        kind: "S-1",
-      },
-      { code: 'folder ?? ""', kind: "S-8" },
-      { code: 'address ?? ""', kind: "S-8" },
-      { code: 'parts ?? ""', kind: "S-8" },
-      { code: '([, part]) => part ?? ""', kind: "S-8" },
-      { code: 'path ?? ""', kind: "S-8" },
-    ],
+    stays: [{ code: 'token.kind === "option"', kind: "S-2" }],
     from: [],
   },
   {
@@ -165,32 +158,82 @@ export const entries = [
     from: [],
   },
   {
-    path: "scripts/mutate-arguments.ts",
-    layer: "L",
+    path: "scripts/mutation-check-of-a-test.ts",
+    layer: "H",
     summary:
-      "Reads the names of --mutate and --survivors from the arguments of the check, puts the names of a run in their place, and writes the command of the tests of a run.",
-    owns: ["scripts/mutate-arguments.test.ts"],
-    waits: [],
-    stays: [{ code: 'token.kind === "option"', kind: "S-2" }],
+      "Gives the tests of the mutation check a repository with a list of parts, a report and a stand-in StrykerJS that records each run and can write a report for it, and runs the check in it.",
+    owns: [],
+    waits: [
+      {
+        on: "the end of the check that it starts",
+        bound:
+          "none in the code; StrykerJS ends a test that waits past timeoutMS of stryker.config.json",
+      },
+    ],
+    stays: [],
     from: [],
   },
   {
-    path: "scripts/mutation-survivors.ts",
+    path: "scripts/mutation-facts.ts",
     layer: "L",
     summary:
-      "Reads the report of StrykerJS, gives the places of its mutants that survived, had no test or ran out of time, and joins the reports of several runs into one.",
-    owns: ["scripts/mutation-survivors.test.ts"],
+      "Gives the facts of a part and of a mutant that the decisions of the mutation check read, and the forms of a plan and of a reading.",
+    owns: ["scripts/mutation-plan.test.ts", "scripts/mutation-reading.test.ts"],
     waits: [],
-    stays: [
-      {
-        code: 'reportOfStryker.parse(\n      JSON.parse(readFileSync(join(root, PATH_OF_THE_REPORT), "utf8"))',
-        kind: "S-1",
-      },
-      {
-        code: 'reportOfARun.parse(\n    JSON.parse(readFileSync(join(root, PATH_OF_THE_REPORT), "utf8"))',
-        kind: "S-1",
-      },
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/mutation-outcomes.ts",
+    layer: "L",
+    summary:
+      "Matches each mutant of a report to the mutant that stays at its place, and writes the four counts of a run and the mutants that need a check or an act.",
+    owns: ["scripts/mutate-reading.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/mutation-plan.ts",
+    layer: "L",
+    summary:
+      "Decides from the facts of a part whether the mutation check runs it, on its whole file or on the lines of the branch, and with which tests.",
+    owns: ["scripts/mutation-plan.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/mutation-principles-second.ts",
+    layer: "L",
+    summary:
+      "Tells, written from the sentences of the principles apart from the first predicates, whether a plan keeps M-1 and M-4 and whether a reading keeps M-2 and M-3.",
+    owns: ["scripts/mutation-principles-second.test.ts"],
+    waits: [],
+    stays: [{ code: "readings.every(", kind: "S-7" }],
+    from: [],
+  },
+  {
+    path: "scripts/mutation-principles.ts",
+    layer: "L",
+    summary:
+      "Tells whether a plan keeps the principles M-1 and M-4 and whether a reading keeps M-2 and M-3.",
+    owns: [
+      "scripts/mutation-principles.test.ts",
+      "scripts/mutation-principles-second.test.ts",
     ],
+    waits: [],
+    stays: [{ code: "reads.every(", kind: "S-7" }],
+    from: [],
+  },
+  {
+    path: "scripts/mutation-reading.ts",
+    layer: "L",
+    summary:
+      "Reads the mutants of a part into the counts killed, needs a check, stays as a known kind and needs an act, and finds the mutants that stay that matched no survivor.",
+    owns: ["scripts/mutation-reading.test.ts"],
+    waits: [],
+    stays: [],
     from: [],
   },
   {
@@ -212,16 +255,6 @@ export const entries = [
     from: [],
   },
   {
-    path: "scripts/mutation-outcomes.ts",
-    layer: "L",
-    summary:
-      "Matches each mutant of a report to the mutant that stays at its place, and writes the four counts of a run and the mutants that need a check or an act.",
-    owns: ["scripts/mutate-reading.test.ts"],
-    waits: [],
-    stays: [],
-    from: [],
-  },
-  {
     path: "scripts/mutation-stops.ts",
     layer: "L",
     summary:
@@ -232,57 +265,19 @@ export const entries = [
     from: [],
   },
   {
-    path: "scripts/mutation-check-of-a-test.ts",
-    layer: "H",
-    summary:
-      "Gives the tests of the mutation check a repository with a list of parts, a report and a stand-in StrykerJS that records each run and can write a report for it, and runs the check in it.",
-    owns: [],
-    waits: [
-      {
-        on: "the end of the check that it starts",
-        bound:
-          "none in the code; StrykerJS ends a test that waits past timeoutMS of stryker.config.json",
-      },
-    ],
-    stays: [],
-    from: [],
-  },
-  {
-    path: "scripts/lines-of-the-branch.ts",
+    path: "scripts/mutation-survivors.ts",
     layer: "L",
     summary:
-      "Gives the merge base of HEAD and origin/develop, and the ranges of the lines that the branch added or changed in a file named without a range.",
-    owns: ["scripts/lines-of-the-branch.test.ts"],
-    waits: [],
-    stays: [],
-    from: [],
-  },
-  {
-    path: "scripts/tracked-files.ts",
-    layer: "L",
-    summary:
-      "Gives the files that git tracks, each with whether it is a link, and the tracked test files outside lint/ and scripts/.",
-    owns: ["scripts/tracked-files.test.ts"],
-    waits: [
-      {
-        on: "the end of git ls-files",
-        bound: "none of time; git answers from the local repository",
-      },
-    ],
-    stays: [],
-    from: [],
-  },
-  {
-    path: "scripts/copies-of-stryker.ts",
-    layer: "L",
-    summary:
-      "Reads ignorePatterns of stryker.config.json as StrykerJS reads them, and names each tracked file that is not a link and that a pattern leaves out of its copies.",
-    owns: ["scripts/copies-of-stryker.test.ts"],
+      "Reads the report of StrykerJS, gives the places of its mutants that survived, had no test or ran out of time, and joins the reports of several runs into one.",
+    owns: ["scripts/mutation-survivors.test.ts"],
     waits: [],
     stays: [
-      { code: "z.array(z.string()).default([])", kind: "S-5" },
       {
-        code: 'readFileSync(join(root, "stryker.config.json"), "utf8")',
+        code: 'reportOfStryker.parse(\n      JSON.parse(readFileSync(join(root, PATH_OF_THE_REPORT), "utf8"))',
+        kind: "S-1",
+      },
+      {
+        code: 'reportOfARun.parse(\n    JSON.parse(readFileSync(join(root, PATH_OF_THE_REPORT), "utf8"))',
         kind: "S-1",
       },
     ],
@@ -314,57 +309,65 @@ export const entries = [
     from: [],
   },
   {
-    path: "parts/forms.ts",
-    layer: "L",
-    summary: "Gives the forms of an entry and of a kind of mutant that stays.",
-    owns: ["scripts/parts-check.test.ts"],
-    waits: [],
-    stays: [],
-    from: [],
-  },
-  {
-    path: "parts/read.ts",
+    path: "scripts/tests-of-files.ts",
     layer: "L",
     summary:
-      "Reads the list of parts: the entry, the owners and the mutants that stay of a path, a kind by its number, and the numbers of the principles.",
-    owns: ["scripts/parts-check.test.ts"],
-    waits: [],
-    stays: [],
-    from: [],
-  },
-  {
-    path: "parts/check.ts",
-    layer: "L",
-    summary:
-      "Finds the faults of the list of parts against the files of a repository.",
-    owns: ["scripts/parts-check.test.ts"],
-    waits: [],
-    stays: [{ code: "!existsSync(file)) {\n    return [];", kind: "S-5" }],
-    from: [],
-  },
-  {
-    path: "parts/kinds.ts",
-    layer: "L",
-    summary:
-      "Gives the kinds of mutants that stay, each with its number, its name, its sentence and the mutators that make it.",
-    owns: [],
-    waits: [],
-    stays: [],
-    from: [],
-  },
-  {
-    path: "lint/rules.ts",
-    layer: "R",
-    summary:
-      "The Oxlint plugin code-checks, whose rules report a comment, a return type, the type of a variable that has a value, an intersection type, an environment of its own or pnpm in a process that a test starts, an object shape that a file writes twice, and a union of literals in the place of a parameter.",
-    owns: ["lint/rules.test.ts"],
+      "Gives the files that a test reaches and the files that it starts, tells a test file and one that stands under lint/ or scripts/, and gives those test files and the files that patterns match.",
+    owns: ["scripts/tests-of-files.test.ts"],
     waits: [],
     stays: [
-      { code: 'property.key.type === "Identifier"', kind: "S-2" },
-      { code: 'node.object.type === "Identifier"', kind: "S-2" },
-      { code: 'callee.object.type === "Identifier"', kind: "S-2" },
-      { code: 'specifier.imported.type === "Identifier"', kind: "S-2" },
+      {
+        code: 'readFileSync(join(root, "package.json"), "utf8")',
+        kind: "S-1",
+      },
+      { code: 'folder ?? ""', kind: "S-8" },
+      { code: 'address ?? ""', kind: "S-8" },
+      { code: 'parts ?? ""', kind: "S-8" },
+      { code: '([, part]) => part ?? ""', kind: "S-8" },
+      { code: 'path ?? ""', kind: "S-8" },
     ],
+    from: [],
+  },
+  {
+    path: "scripts/tracked-files.ts",
+    layer: "L",
+    summary:
+      "Gives the files that git tracks, each with whether it is a link, and the tracked test files outside lint/ and scripts/.",
+    owns: ["scripts/tracked-files.test.ts"],
+    waits: [
+      {
+        on: "the end of git ls-files",
+        bound: "none of time; git answers from the local repository",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/when-the-machine-has-room.ts",
+    layer: "E",
+    summary:
+      "Starts a command once the machine has room for the processes that it asks for.",
+    owns: [
+      "scripts/when-the-machine-has-room.test.ts",
+      "scripts/waiting-for-room.test.ts",
+    ],
+    waits: [
+      {
+        on: "room on the machine for the processes that it asks for",
+        bound:
+          "the minutes of MACHINE_ROOM_WAIT_MINUTES, 60 when it is not set, after which it ends with the status 75",
+      },
+      {
+        on: "the lock of the ledger, which lockf holds",
+        bound: "none of time; a signal ends the wait at once",
+      },
+      {
+        on: "the end of the command that it starts",
+        bound: "none of time; a signal is passed on to the command",
+      },
+    ],
+    stays: [{ code: "Date.now() >= end", kind: "S-4" }],
     from: [],
   },
 ] satisfies Entry[];
