@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { reportsOfTheLint } from "code-checks/scripts/lint-of-a-test";
+import {
+  listingOfTheLint,
+  outputOfTheLint,
+  reportsOfTheLint,
+} from "code-checks/scripts/lint-of-a-test";
 
 const folder = mkdtempSync(join(tmpdir(), "code-checks-lint-of-a-test-"));
 
@@ -138,4 +142,18 @@ test("a file that a rule reports gives its row and a file that no rule reports g
     reportsOfTheLint(fileOf("passed.js", ["export const kept = 1;"]), oneRule),
     [],
   );
+});
+
+test("the output of the lint is the text that Oxlint prints for a file", () => {
+  assert.match(
+    outputOfTheLint(
+      ["--format", "unix", fileOf("printed.js", ["debugger;"])],
+      oneRule,
+    ),
+    /printed\.js:1:1: /,
+  );
+});
+
+test("the listing of the lint is the text of the settings that Oxlint prints", () => {
+  assert.match(listingOfTheLint(["--print-config"], oneRule), /"no-debugger"/);
 });
