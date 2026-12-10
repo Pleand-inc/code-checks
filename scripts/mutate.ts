@@ -1,22 +1,54 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, normalize } from "node:path";
 
+import { changedCodeFilesIn } from "code-checks/parts/check";
+import type { Entry, Kind } from "code-checks/parts/forms";
+import { entryOf, listIn } from "code-checks/parts/read";
 import { narrowedNamesIn } from "code-checks/scripts/lines-of-the-branch";
 import {
   argumentsWithTheNames,
   commandOf,
+  fileOfAName,
   givenNamesOf,
-  mutatedFilesOf,
   strykerConfiguration,
   survivorsAskedIn,
 } from "code-checks/scripts/mutate-arguments";
+import type {
+  PartKeptOut,
+  PartThatRuns,
+} from "code-checks/scripts/mutation-facts";
 import {
+  linesOfTheOutcomes,
+  rowsOf,
+} from "code-checks/scripts/mutation-outcomes";
+import type { Outcome } from "code-checks/scripts/mutation-outcomes";
+import { planOfAPart } from "code-checks/scripts/mutation-plan";
+import { readingOf } from "code-checks/scripts/mutation-reading";
+import {
+  commitIn,
+  keepRecordIn,
+  standingOf,
+  versionsIn,
+} from "code-checks/scripts/mutation-records";
+import type { RecordOfARun } from "code-checks/scripts/mutation-records";
+import {
+  principleThatThePlanBreaks,
+  principleThatTheReadingBreaks,
+} from "code-checks/scripts/mutation-stops";
+import {
+  filesOfTheReport,
   holdsASurvivor,
+  keepTheReportOfTheRunsIn,
   reportIn,
+  reportOfARunIn,
   survivorsIn,
 } from "code-checks/scripts/mutation-survivors";
-import { testFilesOf } from "code-checks/scripts/tests-of-files";
+import { linesOfTheParts } from "code-checks/scripts/parts-of-the-check";
+import {
+  filesOfPatterns,
+  isATestFile,
+} from "code-checks/scripts/tests-of-files";
 
 const SIGNALS_PASSED_ON = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
@@ -27,54 +59,27 @@ const RUN_OF_THE_SURVIVORS = "pnpm run mutate --survivors";
 
 const root = process.cwd();
 
-function commandOfTheCheck(argumentsOfStryker: string[]) {
-  const { command } = strykerConfiguration.parse(
-    JSON.parse(readFileSync(join(root, "stryker.config.json"), "utf8")),
-  ).commandRunner;
-  const testFiles = testFilesOf(root, mutatedFilesOf(argumentsOfStryker) ?? []);
-  console.log(
-    `The tests of this check, ${testFiles.length}:\n${testFiles.join("\n")}`,
-  );
-  return commandOf(command, testFiles);
+const codeChecks = join(import.meta.dirname, "..");
+
+interface PartOfTheCheck {
+  names: string[];
+  entry: Entry;
+  standing: ReturnType<typeof standingOf>;
 }
 
-function survivorsRemain() {
-  try {
-    return holdsASurvivor(reportIn(root));
-  } catch {
-    return false;
-  }
+interface PartThatTheCheckRuns {
+  part: PartOfTheCheck;
+  planned: PartThatRuns;
 }
 
-function startStrykerWith(argumentsOfStryker: string[]) {
-  const stryker = spawn(
-    join(import.meta.dirname, "..", "node_modules", ".bin", "stryker"),
-    [
-      "run",
-      ...argumentsOfStryker,
-      "--commandRunner.command",
-      commandOfTheCheck(argumentsOfStryker),
-    ],
-    { stdio: "inherit" },
-  );
-  for (const signal of SIGNALS_PASSED_ON) {
-    process.on(signal, () => {
-      stryker.kill(signal);
-    });
-  }
-  stryker.on("error", (error) => {
-    console.error(`stryker: ${error.message}`);
-    process.exitCode = 2;
-  });
-  stryker.on("exit", (status) => {
-    process.exitCode = status ?? 1;
-    if (status === 0 && survivorsRemain()) {
-      console.log(RUN_OF_THE_SURVIVORS);
-    }
-  });
+interface RunOfStryker {
+  group: PartThatTheCheckRuns[];
+  tests: string[];
+  names: string[];
+  command: string;
 }
 
-function startOnTheSurvivors(callerArguments: string[]) {
+function namesOfTheSurvivors(callerArguments: string[]) {
   if (givenNamesOf(callerArguments) !== undefined) {
     throw new Error(`--survivors takes the place of --mutate\n${USAGE}`);
   }
@@ -86,29 +91,258 @@ function startOnTheSurvivors(callerArguments: string[]) {
     console.log(
       "no mutant of the report survived, had no test or ran out of time",
     );
-    return;
+    return undefined;
   }
-  startStrykerWith(
-    argumentsWithTheNames(callerArguments, narrowedNamesIn(root, names)),
+  return names;
+}
+
+function namesOfAGivenName(name: string) {
+  if (name.includes("*")) {
+    return filesOfPatterns(root, [name]).filter((file) => !isATestFile(file));
+  }
+  const file = fileOfAName(name);
+  return [`${normalize(file)}${name.slice(file.length)}`];
+}
+
+function askedNames(callerArguments: string[]) {
+  if (survivorsAskedIn(callerArguments)) {
+    return namesOfTheSurvivors(callerArguments);
+  }
+  const given = givenNamesOf(callerArguments);
+  if (given === undefined) {
+    return changedCodeFilesIn(root);
+  }
+  return given.flatMap((name) => namesOfAGivenName(name));
+}
+
+function partsOfTheCheck(names: string[], entries: Entry[]) {
+  const files = [...new Set(names.map((name) => fileOfAName(name)))];
+  const found = files.flatMap((file) => {
+    const entry = entryOf(file, entries);
+    return entry === undefined ? [] : [{ file, entry }];
+  });
+  const withoutAnEntry = files.filter(
+    (file) => !found.some((ofAFile) => ofAFile.file === file),
+  );
+  if (withoutAnEntry.length > 0) {
+    throw new Error(
+      withoutAnEntry
+        .map((file) => `${file}: no entry of parts/ names it`)
+        .join("\n"),
+    );
+  }
+  const now = versionsIn(codeChecks);
+  return found.map(
+    ({ file, entry }) =>
+      ({
+        names: names.filter((name) => fileOfAName(name) === file),
+        entry,
+        standing: standingOf(root, entry, now),
+      }) satisfies PartOfTheCheck,
   );
 }
 
-function startTheCheck(callerArguments: string[]) {
-  if (survivorsAskedIn(callerArguments)) {
-    startOnTheSurvivors(callerArguments);
+function lineOfAPartKeptOut(
+  planned: PartKeptOut,
+  record: RecordOfARun | undefined,
+) {
+  if (planned.keptOutBy === "M-1") {
+    return `kept out by M-1, no test owns it: ${planned.path}`;
+  }
+  return `kept out by M-4, nothing that it watches changed since ${String(record?.commit)}: ${planned.path}`;
+}
+
+function partsThatRun(parts: PartOfTheCheck[]) {
+  const plannedParts = parts.map((part) => ({
+    part,
+    planned: planOfAPart(part.standing.part),
+  }));
+  const broken = principleThatThePlanBreaks(
+    plannedParts.map(({ planned }) => planned),
+    parts.map(({ standing }) => standing.part),
+  );
+  if (broken !== undefined) {
+    throw new Error(`the plan breaks ${broken}; StrykerJS was not started`);
+  }
+  return plannedParts.flatMap(({ part, planned }) => {
+    if (!planned.runs) {
+      console.log(lineOfAPartKeptOut(planned, part.standing.record));
+      return [];
+    }
+    return [{ part, planned } satisfies PartThatTheCheckRuns];
+  });
+}
+
+function namesForStryker({ part, planned }: PartThatTheCheckRuns) {
+  if (planned.whole) {
+    return [planned.path];
+  }
+  return narrowedNamesIn(root, part.names);
+}
+
+function testsOf(group: PartThatTheCheckRuns[]) {
+  return [...new Set(group.flatMap(({ planned }) => planned.tests))].toSorted();
+}
+
+function runsOfStryker(running: PartThatTheCheckRuns[]) {
+  const { command } = strykerConfiguration.parse(
+    JSON.parse(readFileSync(join(root, "stryker.config.json"), "utf8")),
+  ).commandRunner;
+  const groups = Map.groupBy(running, (run) => JSON.stringify(testsOf([run])));
+  return [...groups.values()].map(
+    (group) =>
+      ({
+        group,
+        tests: testsOf(group),
+        names: group.flatMap((run) => namesForStryker(run)),
+        command: commandOf(command, testsOf(group)),
+      }) satisfies RunOfStryker,
+  );
+}
+
+function outcomesOf(
+  group: PartThatTheCheckRuns[],
+  kinds: Kind[],
+  report: ReturnType<typeof reportIn>,
+) {
+  const files = filesOfTheReport(root, report);
+  return group.map(({ part, planned }) => {
+    const file = files.find(({ path }) => path === planned.path)?.file ?? {
+      source: "",
+      mutants: [],
+    };
+    const rows = rowsOf(part.entry, file, kinds);
+    return {
+      entry: part.entry,
+      rows,
+      reading: readingOf(
+        rows.map(({ fact }) => fact),
+        part.entry.stays,
+        planned.whole,
+      ),
+    } satisfies Outcome;
+  });
+}
+
+function readTheRun(group: PartThatTheCheckRuns[], kinds: Kind[]) {
+  const outcomes = outcomesOf(group, kinds, reportIn(root));
+  const broken = outcomes.flatMap(({ entry, reading, rows }) => {
+    const principle = principleThatTheReadingBreaks(
+      reading,
+      rows.map(({ fact }) => fact),
+    );
+    return principle === undefined
+      ? []
+      : [`the reading of ${entry.path} breaks ${principle}`];
+  });
+  if (broken.length > 0) {
+    throw new Error(`${broken.join("\n")}\nno record of the run was kept`);
+  }
+  return outcomes;
+}
+
+function keepTheRecordsOf(running: PartThatTheCheckRuns[]) {
+  const commit = commitIn(root);
+  const now = versionsIn(codeChecks);
+  for (const { part } of running) {
+    keepRecordIn(root, {
+      path: part.entry.path,
+      commit,
+      node: now.node,
+      stryker: now.stryker,
+      hashes: part.standing.hashes,
+    });
+  }
+}
+
+function messageOf(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function statusOfStryker(callerArguments: string[], run: RunOfStryker) {
+  return new Promise<number>((resolve, reject) => {
+    const stryker = spawn(
+      join(codeChecks, "node_modules", ".bin", "stryker"),
+      [
+        "run",
+        ...argumentsWithTheNames(callerArguments, run.names),
+        "--commandRunner.command",
+        run.command,
+      ],
+      { stdio: "inherit" },
+    );
+    const passOn = (signal: NodeJS.Signals) => {
+      stryker.kill(signal);
+    };
+    const stopPassingOn = () => {
+      for (const signal of SIGNALS_PASSED_ON) {
+        process.off(signal, passOn);
+      }
+    };
+    for (const signal of SIGNALS_PASSED_ON) {
+      process.on(signal, passOn);
+    }
+    stryker.on("error", (error) => {
+      reject(new Error(`stryker: ${error.message}`));
+    });
+    stryker.on("exit", (status) => {
+      stopPassingOn();
+      resolve(status ?? 1);
+    });
+  });
+}
+
+function lineOfTheTests({ group, tests }: RunOfStryker) {
+  const paths = group.map(({ planned }) => planned.path).join(", ");
+  return `The tests of ${paths}, ${tests.length}:\n${tests.join("\n")}`;
+}
+
+async function runTheParts(
+  callerArguments: string[],
+  running: PartThatTheCheckRuns[],
+  kinds: Kind[],
+) {
+  const runs = runsOfStryker(running);
+  console.log(linesOfTheParts(running.map(({ planned }) => planned.path)));
+  const outcomes = [];
+  const reports = [];
+  for (const run of runs) {
+    console.log(lineOfTheTests(run));
+    const status = await statusOfStryker(callerArguments, run);
+    if (status !== 0) {
+      process.exitCode = status;
+      return;
+    }
+    outcomes.push(...readTheRun(run.group, kinds));
+    reports.push(reportOfARunIn(root));
+  }
+  keepTheReportOfTheRunsIn(root, reports);
+  keepTheRecordsOf(running);
+  for (const line of linesOfTheOutcomes(outcomes)) {
+    console.log(line);
+  }
+  if (holdsASurvivor(reportIn(root))) {
+    console.log(RUN_OF_THE_SURVIVORS);
+  }
+}
+
+async function startTheCheck(callerArguments: string[]) {
+  const names = askedNames(callerArguments);
+  if (names === undefined) {
     return;
   }
-  startStrykerWith(
-    argumentsWithTheNames(
-      callerArguments,
-      narrowedNamesIn(root, givenNamesOf(callerArguments) ?? []),
-    ),
-  );
+  const { entries, kinds } = await listIn(root);
+  const running = partsThatRun(partsOfTheCheck(names, entries));
+  if (running.length === 0) {
+    console.log("no part is left to run");
+    return;
+  }
+  await runTheParts(callerArguments, running, kinds);
 }
 
 try {
-  startTheCheck(process.argv.slice(2));
+  await startTheCheck(process.argv.slice(2));
 } catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
+  console.error(messageOf(error));
   process.exitCode = 2;
 }

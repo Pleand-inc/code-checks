@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./lint/*": "./lint/*.ts",
+    "./parts/*": "./parts/*.ts",
     "./scripts/*": "./scripts/*.ts",
     "./commitlint.config": "./commitlint.config.ts",
     "./oxlintrc.json": "./oxlintrc.json"
