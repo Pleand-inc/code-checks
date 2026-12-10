@@ -232,6 +232,92 @@ function pnpmVisitor(context: Context) {
   });
 }
 
+const whiteSpace = /\s+/g;
+const calleesOfAnObjectSchema = new Set([
+  "z.object",
+  "z.looseObject",
+  "z.strictObject",
+]);
+
+function shapeVisitor(context: Context) {
+  const textWithoutWhiteSpaceOf = (node: ESTree.Node) =>
+    context.sourceCode.getText(node).replaceAll(whiteSpace, "");
+  const reporterOfALaterOne = () => {
+    const texts = new Set<string>();
+    return (shape: ESTree.Node) => {
+      const text = textWithoutWhiteSpaceOf(shape);
+      if (texts.has(text))
+        context.report({
+          node: shape,
+          message:
+            "This shape is written earlier in the file. Declare it once with a name, and use the name in both places.",
+        });
+      texts.add(text);
+    };
+  };
+  const reportALaterObjectType = reporterOfALaterOne();
+  const reportALaterSchema = reporterOfALaterOne();
+  return {
+    TSTypeLiteral(literal: ESTree.TSTypeLiteral) {
+      if (literal.members.length > 0) reportALaterObjectType(literal);
+    },
+    TSInterfaceBody(body: ESTree.TSInterfaceBody) {
+      if (body.body.length > 0) reportALaterObjectType(body);
+    },
+    CallExpression(call: ESTree.CallExpression) {
+      if (calleesOfAnObjectSchema.has(textWithoutWhiteSpaceOf(call.callee)))
+        reportALaterSchema(call);
+    },
+  };
+}
+
+function typeOfAParameter(parameter: ESTree.ParamPattern) {
+  const pattern =
+    parameter.type === "TSParameterProperty" ? parameter.parameter : parameter;
+  const named = pattern.type === "AssignmentPattern" ? pattern.left : pattern;
+  return named.typeAnnotation?.typeAnnotation;
+}
+
+function isAUnionOfLiterals(type: ESTree.TSType | undefined) {
+  if (type?.type !== "TSUnionType") return false;
+  const notLiterals = type.types.filter(
+    (member) => member.type !== "TSLiteralType",
+  );
+  return (
+    type.types.length - notLiterals.length >= 2 &&
+    notLiterals.every((member) => member.type === "TSUndefinedKeyword")
+  );
+}
+
+type HolderOfParameters = Extract<
+  ESTree.Node,
+  { params: ESTree.ParamPattern[] }
+>;
+
+function unionVisitor(context: Context) {
+  const reportTheUnionsOf = ({ params }: HolderOfParameters) => {
+    for (const parameter of params)
+      if (isAUnionOfLiterals(typeOfAParameter(parameter)))
+        context.report({
+          node: parameter,
+          message:
+            "Do not write a union of literals in the place of a parameter. Declare the union once with a name, or make it from the type or the list that holds its values.",
+        });
+  };
+  return {
+    FunctionDeclaration: reportTheUnionsOf,
+    FunctionExpression: reportTheUnionsOf,
+    ArrowFunctionExpression: reportTheUnionsOf,
+    TSDeclareFunction: reportTheUnionsOf,
+    TSEmptyBodyFunctionExpression: reportTheUnionsOf,
+    TSFunctionType: reportTheUnionsOf,
+    TSConstructorType: reportTheUnionsOf,
+    TSMethodSignature: reportTheUnionsOf,
+    TSCallSignatureDeclaration: reportTheUnionsOf,
+    TSConstructSignatureDeclaration: reportTheUnionsOf,
+  };
+}
+
 const plugin = {
   meta: { name: "code-checks" },
   rules: {
@@ -274,6 +360,8 @@ const plugin = {
         },
       }),
     },
+    "no-shape-written-twice": { create: shapeVisitor },
+    "no-literal-union-in-a-parameter": { create: unionVisitor },
   },
 } satisfies Plugin;
 

@@ -336,4 +336,14 @@ export const entries = [
     stays: [],
     from: [],
   },
+  {
+    path: "lint/rules.ts",
+    layer: "R",
+    summary:
+      "The Oxlint plugin code-checks, whose rules report a comment, a return type, the type of a variable that has a value, an intersection type, an environment of its own or pnpm in a process that a test starts, an object shape that a file writes twice, and a union of literals in the place of a parameter.",
+    owns: ["lint/rules.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
 ] satisfies Entry[];

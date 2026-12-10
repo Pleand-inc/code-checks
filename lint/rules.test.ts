@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -263,6 +263,194 @@ const samples = [
     ],
     reported: [],
   },
+  {
+    rule: "code-checks(no-shape-written-twice)",
+    file: "object-types-of-one-text.ts",
+    passes: ["export type Counted = { sessions: number };"],
+    reported: [
+      "export function sessionsOf(totals: { sessions: number }) { return totals.sessions; }",
+    ],
+  },
+  {
+    rule: "code-checks(no-shape-written-twice)",
+    file: "schemas-of-one-text.ts",
+    passes: [
+      'import * as z from "zod";',
+      "export const line = z.looseObject({ type: z.string() });",
+      "export const row = z.object({ type: z.string() });",
+      "export const entry = z.strictObject({ type: z.string() });",
+    ],
+    reported: [
+      "export const part = z.looseObject({ type: z.string() });",
+      "export const cell = z.object({ type: z.string() });",
+      "export const item = z.strictObject({ type: z.string() });",
+    ],
+  },
+  {
+    rule: "code-checks(no-shape-written-twice)",
+    file: "bodies-of-interfaces.ts",
+    passes: [
+      "export interface Counted { sessions: number }",
+      "export interface Timed { seconds: number }",
+    ],
+    reported: [
+      "export interface CountedAgain { sessions: number }",
+      "export type TimedAgain = { seconds: number };",
+    ],
+  },
+  {
+    rule: "code-checks(no-shape-written-twice)",
+    file: "shapes-of-different-texts.ts",
+    passes: [
+      'import * as z from "zod";',
+      "export type Counted = { sessions: number };",
+      "export type Timed = { seconds: number };",
+      "export const counted = z.object({ sessions: z.number() });",
+      "export const timed = z.object({ seconds: z.number() });",
+    ],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-shape-written-twice)",
+    file: "an-object-type-in-three-places.ts",
+    passes: ["export type First = { sessions: number };"],
+    reported: [
+      "export type Second = { sessions: number };",
+      "export type Third = { sessions: number };",
+    ],
+  },
+  {
+    rule: "code-checks(no-shape-written-twice)",
+    file: "shapes-with-other-white-space.ts",
+    passes: [
+      'import * as z from "zod";',
+      "export type Counted = {",
+      "  sessions: number",
+      "};",
+      "export const counted = z",
+      "  .object({",
+      "    sessions: z.number()",
+      "  });",
+    ],
+    reported: [
+      "export type CountedAgain = { sessions: number };",
+      "export const countedAgain = z.object({ sessions: z.number() });",
+    ],
+  },
+  {
+    rule: "code-checks(no-shape-written-twice)",
+    file: "another-text-for-one-structure.ts",
+    passes: [
+      "export type Left = { a: string; b: number };",
+      "export type Right = { b: number; a: string };",
+    ],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-shape-written-twice)",
+    file: "empty-object-types.ts",
+    passes: [
+      "export type Empty = {};",
+      "export type AlsoEmpty = {};",
+      "export interface Named { name: string }",
+      "export interface Person extends Named {}",
+      "export interface Author extends Named {}",
+    ],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-shape-written-twice)",
+    file: "calls-of-other-functions.ts",
+    passes: [
+      'import * as z from "zod";',
+      'import { object } from "a-module-of-objects";',
+      "export const names = z.array(z.string());",
+      "export const labels = z.array(z.string());",
+      "export const first = object({ a: 1 });",
+      "export const second = object({ a: 1 });",
+    ],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-literal-union-in-a-parameter)",
+    file: "unions-in-parameters.ts",
+    passes: [],
+    reported: [
+      'export function send(kind: "assistant" | "user") { return kind; }',
+      'export const sent = (kind: "assistant" | "user") => kind;',
+      'export const sending = function (kind: "assistant" | "user") { return kind; };',
+      'export class Sender { send(kind: "assistant" | "user") { return kind; } }',
+      'export declare function receive(kind: "assistant" | "user"): void;',
+      'export abstract class Receiver { abstract receive(kind: "assistant" | "user"): void; }',
+      'export function sendOrNot(kind: "assistant" | "user" = "user") { return kind; }',
+      'export class Kept { constructor(readonly kind: "assistant" | "user") {} }',
+    ],
+  },
+  {
+    rule: "code-checks(no-literal-union-in-a-parameter)",
+    file: "unions-in-function-types.ts",
+    passes: [],
+    reported: [
+      'export type Send = (kind: "assistant" | "user") => void;',
+      'export interface Sender { send(kind: "assistant" | "user"): void }',
+      'export type Made = new (kind: "assistant" | "user") => object;',
+      'export interface Called { (kind: "assistant" | "user"): void }',
+      'export interface Constructed { new (kind: "assistant" | "user"): object }',
+    ],
+  },
+  {
+    rule: "code-checks(no-literal-union-in-a-parameter)",
+    file: "a-union-with-undefined.ts",
+    passes: [],
+    reported: [
+      'export function send(kind: "assistant" | "user" | undefined) { return kind; }',
+    ],
+  },
+  {
+    rule: "code-checks(no-literal-union-in-a-parameter)",
+    file: "a-union-that-has-a-name.ts",
+    passes: [
+      'export type Kind = "assistant" | "user";',
+      "export function send(kind: Kind) { return kind; }",
+    ],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-literal-union-in-a-parameter)",
+    file: "a-member-of-another-kind.ts",
+    passes: [
+      'export function resize(size: "small" | "large" | number) { return size; }',
+      "export function rename(name: string | undefined) { return name; }",
+    ],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-literal-union-in-a-parameter)",
+    file: "one-literal.ts",
+    passes: [
+      'export function send(kind: "assistant" | undefined) { return kind; }',
+    ],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-literal-union-in-a-parameter)",
+    file: "a-union-inside-the-type-of-a-parameter.ts",
+    passes: [
+      'export function sendEach(kinds: Array<"assistant" | "user">) { return kinds; }',
+      'export function sendLine(line: { kind: "assistant" | "user" }) { return line; }',
+    ],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-literal-union-in-a-parameter)",
+    file: "a-union-outside-a-parameter.ts",
+    passes: [
+      'export interface Line { type: string; message: string; kind: "assistant" | "user" }',
+      'export type Picked = Pick<Line, "type" | "message">;',
+      'export let kind: "assistant" | "user";',
+    ],
+    reported: [],
+  },
 ];
 
 function reportsOfThePlugin(target: string) {
@@ -287,6 +475,17 @@ for (const { rule, file, passes, reported } of samples) {
     );
   });
 }
+
+test("code-checks(no-shape-written-twice) reports no shape for the text of a shape of another file", () => {
+  const folder = join(sampleFolder, "two-files-of-one-shape");
+  mkdirSync(folder);
+  for (const file of ["first.ts", "second.ts"])
+    writeFileSync(
+      join(folder, file),
+      "export type Counted = { sessions: number };\n",
+    );
+  assert.deepEqual(reportsOfThePlugin(folder), []);
+});
 
 test("the findings of a file come in the order of its lines when two rules report in turn", () => {
   const target = join(sampleFolder, "two-rules.ts");
