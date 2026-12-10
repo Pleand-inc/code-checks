@@ -45,6 +45,22 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/lint-of-a-test.ts",
+    layer: "H",
+    summary:
+      "Runs Oxlint for a test and gives its output, its listing, or the code and the line of each diagnostic, and throws on a diagnostic that has no line.",
+    owns: ["scripts/lint-of-a-test.test.ts"],
+    waits: [
+      {
+        on: "the end of the Oxlint that it starts",
+        bound:
+          "none in the code; StrykerJS ends a test that waits past timeoutMS of stryker.config.json",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/mutation-facts.ts",
     layer: "L",
     summary:
