@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { withVariables } from "code-checks/scripts/ledger-of-a-test";
 import {
   gitOfATestIn,
   repositoryOfGitWith,
@@ -43,7 +44,9 @@ test("a tracked file is given with its path, whatever spaces it holds, and wheth
 
 test("the files of a folder outside a checkout of git are not read, and the message of git is given without the line break that ends it", () => {
   const outside = mkdtempSync(join(tmpdir(), "code-checks-outside-"));
-  assert.throws(() => trackedFilesIn(outside), {
-    message: /^git ls-files .*not a git repository[^\n]*$/,
+  withVariables({ LC_ALL: "C" }, () => {
+    assert.throws(() => trackedFilesIn(outside), {
+      message: /^git ls-files .*not a git repository[^\n]*$/,
+    });
   });
 });
