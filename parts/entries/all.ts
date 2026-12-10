@@ -48,7 +48,7 @@ export const entries = [
     path: "scripts/lint-of-a-test.ts",
     layer: "H",
     summary:
-      "Runs Oxlint for a test and gives its output, its listing, or the code and the line of each diagnostic.",
+      "Runs Oxlint for a test and gives its output, its listing, or the code and the line of each diagnostic, and throws on a diagnostic that has no line.",
     owns: ["scripts/lint-of-a-test.test.ts"],
     waits: [
       {

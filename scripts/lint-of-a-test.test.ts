@@ -16,6 +16,15 @@ writeFileSync(
     "export default {",
     '  meta: { name: "sample" },',
     "  rules: {",
+    '    "reports-a-debugger": {',
+    "      create(context) {",
+    "        return {",
+    "          DebuggerStatement(node) {",
+    '            context.report({ node, message: "a debugger" });',
+    "          },",
+    "        };",
+    "      },",
+    "    },",
     "    throws: {",
     "      create() {",
     "        return {",
@@ -50,10 +59,9 @@ function fileOf(name: string, lines: string[]) {
   return file;
 }
 
-const twoRules = settingsThatTurnOn("two-rules", ["no-debugger", "no-var"]);
 const oneRule = settingsThatTurnOn("one-rule", ["no-debugger"]);
 
-test("the rows of two rules that report in turn come in the order of the lines, each with the code of its rule", () => {
+test("the rows of a rule of Oxlint and of a rule of a plugin that report in turn come in the order of the lines, each with the code of its rule", () => {
   assert.deepEqual(
     reportsOfTheLint(
       fileOf("in-turn.js", [
@@ -63,12 +71,12 @@ test("the rows of two rules that report in turn come in the order of the lines, 
         "var second = 2;",
         "export { first, second };",
       ]),
-      twoRules,
+      settingsThatTurnOn("two-rules", ["sample/reports-a-debugger", "no-var"]),
     ),
     [
-      { code: "eslint(no-debugger)", line: 1 },
+      { code: "sample(reports-a-debugger)", line: 1 },
       { code: "eslint(no-var)", line: 2 },
-      { code: "eslint(no-debugger)", line: 3 },
+      { code: "sample(reports-a-debugger)", line: 3 },
       { code: "eslint(no-var)", line: 4 },
     ],
   );
