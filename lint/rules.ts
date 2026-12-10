@@ -232,19 +232,25 @@ function pnpmVisitor(context: Context) {
   });
 }
 
-const whiteSpace = /\s/g;
 const calleesOfAnObjectSchema = new Set([
   "z.object",
   "z.looseObject",
   "z.strictObject",
 ]);
+const closingBrackets = new Set(["}", ")", "]"]);
+const separatorAtTheEnd = / [;,]$/;
 
 function shapeVisitor(context: Context) {
   const textsOfTheShapesBefore = new Set<string>();
-  const textWithoutWhiteSpaceOf = (node: ESTree.Node) =>
-    context.sourceCode.getText(node).replaceAll(whiteSpace, "");
+  const tokensOf = (node: ESTree.Node) =>
+    context.sourceCode.getTokens(node).map(({ value }) => value);
+  const textToCompareOf = (shape: ESTree.Node) =>
+    tokensOf(shape).reduce(
+      (text, token) =>
+        `${closingBrackets.has(token) ? text.replace(separatorAtTheEnd, "") : text} ${token}`,
+    );
   const reportALaterOne = (shape: ESTree.Node) => {
-    const text = textWithoutWhiteSpaceOf(shape);
+    const text = textToCompareOf(shape);
     if (textsOfTheShapesBefore.has(text))
       context.report({
         node: shape,
@@ -261,7 +267,7 @@ function shapeVisitor(context: Context) {
       if (body.body.length > 0) reportALaterOne(body);
     },
     CallExpression(call: ESTree.CallExpression) {
-      if (calleesOfAnObjectSchema.has(textWithoutWhiteSpaceOf(call.callee)))
+      if (calleesOfAnObjectSchema.has(tokensOf(call.callee).join("")))
         reportALaterOne(call);
     },
   };

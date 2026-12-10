@@ -30,8 +30,13 @@ const samples = [
       "export const first = 1;",
       "// @ts-ignore",
       "export const second = 2;",
+      "//@ts-ignore",
+      "export const fifth = 5;",
+      '///<reference types="node" />',
       "/* oxlint-disable no-console */",
       "/* oxlint-enable no-console */",
+      "/*oxlint-disable no-console*/",
+      "/*oxlint-enable no-console*/",
       "// oxlint-disable-next-line no-console",
       "export const third = 3; // oxlint-disable-line no-console",
       'export const marker = "// text inside a string is not a comment";',
@@ -46,7 +51,31 @@ const samples = [
       "// eslint-disable-next-line no-console",
       "/** @type {string} is read by no tool in a TypeScript file */",
       "/** @param {string} name is not the @type an editor reads */",
+      '// a line that names /// <reference types="node" /> after its start',
+      "// a line that names @ts-ignore after its start",
+      "// a line that names oxlint-disable after its start",
     ],
+  },
+  {
+    rule: "code-checks(no-comments)",
+    file: "comments.mts",
+    passes: [],
+    reported: ["/** @type {string} is read by no tool in a module file */"],
+  },
+  {
+    rule: "code-checks(no-comments)",
+    file: "comments.cts",
+    passes: [],
+    reported: ["/** @type {string} is read by no tool in a CommonJS file */"],
+  },
+  {
+    rule: "code-checks(no-comments)",
+    file: "comments.ts.js",
+    passes: [
+      "/** @type {string} */",
+      'export const name = "a JavaScript file whose name holds .ts";',
+    ],
+    reported: [],
   },
   {
     rule: "code-checks(no-comments)",
@@ -54,8 +83,13 @@ const samples = [
     passes: [
       '/** @type {import("next").NextConfig} */',
       "export const nextConfig = {};",
+      "/**@type {string} */",
+      'export const name = "next";',
     ],
-    reported: ["// an explanation in a JavaScript file"],
+    reported: [
+      "// an explanation in a JavaScript file",
+      "/* a block that names * @type {string} after its start */",
+    ],
   },
   {
     rule: "code-checks(no-return-type)",
@@ -135,6 +169,7 @@ const samples = [
       'spawnSync("a", [], { [nameOfTheOption]: {} });',
       'spawnSync("a", [], { [env]: {} });',
       'makeAStarter()("a", [], { env: {} });',
+      'class Holder { #spawnSync = makeAStarter(); start() { childProcess.#spawnSync("a", [], { env: {} }); } }',
     ],
     reported: [
       'spawnSync(process.execPath, ["a"], { env: { PATH: "x" } });',
@@ -160,6 +195,7 @@ const samples = [
       'spawnSync("a", [], { env: { PATH: "x" } satisfies NodeJS.ProcessEnv });',
       'spawnSync("a", [], { env: { PATH: "x" } as const });',
       'spawnSync("a", [], { env: ({ PATH: "x" } as const) satisfies object });',
+      'class Kept { #env = {}; start() { spawnSync("a", [], { env: { ...process.#env } }); } }',
     ],
   },
   {
@@ -215,6 +251,7 @@ const samples = [
       'fork("pnpm");',
       'spawnOfAnotherModule("pnpm", ["install"]);',
       'runSync(commandOfTheCase, ["install"]);',
+      "execSync(/pnpm /);",
     ],
     reported: [
       'runSync("pnpm", ["exec", "tsrs", "--version"]);',
@@ -338,6 +375,55 @@ const samples = [
       "export type CountedAgain = { sessions: number };",
       "export const countedAgain = z.object({ sessions: z.number() });",
     ],
+  },
+  {
+    rule: "code-checks(no-shape-written-twice)",
+    file: "shapes-that-the-formatter-broke.ts",
+    passes: [
+      'import * as z from "zod";',
+      "export interface Counted {",
+      "  sessions: number;",
+      "  seconds: number;",
+      "}",
+      "export type Sent = {",
+      "  send(",
+      "    kind: string,",
+      "  ): void;",
+      "};",
+      "export const kinds = z.object({",
+      "  kinds: z.enum([",
+      '    "assistant",',
+      '    "user",',
+      "  ]),",
+      "});",
+    ],
+    reported: [
+      "export function totalsOf(totals: { sessions: number; seconds: number }) { return totals; }",
+      "export function sendWith(sender: { send(kind: string): void }) { return sender; }",
+      'export const kindsAgain = z.object({ kinds: z.enum(["assistant", "user"]) });',
+    ],
+  },
+  {
+    rule: "code-checks(no-shape-written-twice)",
+    file: "a-separator-between-two-members.ts",
+    passes: [
+      "export type Left = { a: string; b: number };",
+      "export type Right = { a: string, b: number };",
+      "export type Broken = {",
+      "  a: string",
+      "  b: number",
+      "};",
+    ],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-shape-written-twice)",
+    file: "white-space-inside-a-string.ts",
+    passes: [
+      'export type Spaced = { label: "first name" };',
+      'export type Joined = { label: "firstname" };',
+    ],
+    reported: [],
   },
   {
     rule: "code-checks(no-shape-written-twice)",
@@ -508,6 +594,57 @@ test("the findings of a file come in the order of its lines when two rules repor
     { code: "code-checks(no-comments)", line: 4 },
   ]);
 });
+
+const messages = [
+  {
+    rule: "code-checks(no-comments)",
+    lines: ["// an explanation for a person"],
+    says: /Do not write comments\. Move the meaning to a name, a type or a test/,
+  },
+  {
+    rule: "code-checks(no-return-type)",
+    lines: [
+      "export function double(value: number): number { return value * 2; }",
+    ],
+    says: /Do not write the return type of a function/,
+  },
+  {
+    rule: "code-checks(no-initialized-variable-type)",
+    lines: ["export const count: number = 1;"],
+    says: /Do not write the type of a variable that has an initial value/,
+  },
+  {
+    rule: "code-checks(no-intersection-type)",
+    lines: ["export type Both = { name: string } & { age: number };"],
+    says: /Do not use an intersection type/,
+  },
+  {
+    rule: "code-checks(no-shape-written-twice)",
+    lines: [
+      "export type Counted = { sessions: number };",
+      "export type CountedAgain = { sessions: number };",
+    ],
+    says: /This shape is written earlier in the file\. Declare it once with a name/,
+  },
+  {
+    rule: "code-checks(no-literal-union-in-a-parameter)",
+    lines: [
+      'export function send(kind: "assistant" | "user") { return kind; }',
+    ],
+    says: /Do not write a union of literals in the place of a parameter\. Declare the union once with a name/,
+  },
+];
+
+for (const [index, { rule, lines, says }] of messages.entries()) {
+  test(`${rule} says what to write in its place`, () => {
+    const target = join(sampleFolder, `message-${index}.ts`);
+    writeFileSync(target, `${lines.join("\n")}\n`);
+    assert.match(
+      outputOfTheLint(["--format", "unix", target], settingsOfCodeChecks),
+      says,
+    );
+  });
+}
 
 test("code-checks(no-pnpm-in-a-test) names the file and says to start the command from node_modules/.bin", () => {
   const target = join(sampleFolder, "pnpm-message.test.ts");
