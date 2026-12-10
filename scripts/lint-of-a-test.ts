@@ -10,6 +10,7 @@ const oxlint = join(repository, "node_modules", "oxlint", "bin", "oxlint");
 const reportOfTheLint = z.object({
   diagnostics: z.array(
     z.object({
+      message: z.string(),
       code: z.string().optional(),
       labels: z.array(z.object({ span: z.object({ line: z.number() }) })),
     }),
@@ -32,9 +33,15 @@ export function listingOfTheLint(words: string[], settings: string) {
 }
 
 export function reportsOfTheLint(target: string, settings: string) {
-  return reportOfTheLint
-    .parse(JSON.parse(outputOfTheLint(["--format", "json", target], settings)))
-    .diagnostics.flatMap(({ code, labels }) =>
+  const { diagnostics } = reportOfTheLint.parse(
+    JSON.parse(outputOfTheLint(["--format", "json", target], settings)),
+  );
+  const withoutALine = diagnostics.find(({ labels }) => labels.length === 0);
+  if (withoutALine !== undefined) {
+    throw new Error(withoutALine.message);
+  }
+  return diagnostics
+    .flatMap(({ code, labels }) =>
       labels.slice(0, 1).map(({ span }) => ({ code, line: span.line })),
     )
     .toSorted((left, right) => left.line - right.line);
