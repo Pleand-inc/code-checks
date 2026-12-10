@@ -12,6 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+const FOLDERS_THAT_THE_SCRIPTS_IMPORT = ["scripts", "parts"];
+
 const PACKAGES_THAT_THE_SCRIPTS_IMPORT = ["zod"];
 
 const codeChecks = join(import.meta.dirname, "..");
@@ -36,9 +38,9 @@ export function repositoryOfGitWith(files: Record<string, string>) {
 
 export function copyOfCodeChecksWith(programs: Record<string, string>) {
   const copy = folderOfATest("copy");
-  cpSync(join(codeChecks, "scripts"), join(copy, "scripts"), {
-    recursive: true,
-  });
+  for (const folder of FOLDERS_THAT_THE_SCRIPTS_IMPORT) {
+    cpSync(join(codeChecks, folder), join(copy, folder), { recursive: true });
+  }
   cpSync(join(codeChecks, "package.json"), join(copy, "package.json"));
   mkdirSync(join(copy, "node_modules", ".bin"), { recursive: true });
   for (const name of PACKAGES_THAT_THE_SCRIPTS_IMPORT) {

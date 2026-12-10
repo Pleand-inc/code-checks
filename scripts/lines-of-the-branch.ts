@@ -25,20 +25,27 @@ export function runsOfAddedLinesIn(diff: string) {
     .map(({ first, count }) => `${first}-${first + count - 1}`);
 }
 
+function holdsARange(name: string) {
+  return RANGE_OF_A_FILE.test(name);
+}
+
 function filesOfANameIn(root: string, name: string) {
   return name.includes("*") ? globSync(name, { cwd: root }).toSorted() : [name];
 }
 
-function mergeBaseIn(root: string) {
+export function mergeBaseIn(root: string) {
+  return gitIn(root, ["merge-base", "HEAD", "origin/develop"]).trim();
+}
+
+function mergeBaseWhenAskedIn(root: string) {
   let base: string | undefined;
-  return () =>
-    (base ??= gitIn(root, ["merge-base", "HEAD", "origin/develop"]).trim());
+  return () => (base ??= mergeBaseIn(root));
 }
 
 export function narrowedNamesIn(root: string, names: string[]) {
-  const base = mergeBaseIn(root);
+  const base = mergeBaseWhenAskedIn(root);
   return names.flatMap((name) => {
-    if (RANGE_OF_A_FILE.test(name)) {
+    if (holdsARange(name)) {
       return [name];
     }
     return filesOfANameIn(root, name).flatMap((file) => {

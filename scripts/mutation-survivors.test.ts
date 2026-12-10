@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, realpathSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import {
   holdsASurvivor,
+  keepTheReportOfTheRunsIn,
   PATH_OF_THE_REPORT,
   reportIn,
+  reportOfARunIn,
   survivorsIn,
 } from "code-checks/scripts/mutation-survivors";
 import { writeFilesIn } from "code-checks/scripts/repository-of-a-test";
@@ -18,6 +20,8 @@ const SOURCE_OF_B = "export const c = true;\n";
 
 function mutantWith(status: string, startColumn: number) {
   return {
+    id: `${status}-${startColumn}`,
+    mutatorName: "StringLiteral",
     status,
     location: {
       start: { line: 2, column: startColumn },
@@ -123,6 +127,17 @@ for (const [what, files] of [
   ["no report", {}],
   ["a report that is no JSON", { [PATH_OF_THE_REPORT]: "{" }],
   ["a report without files of mutants", { [PATH_OF_THE_REPORT]: "{}" }],
+  [
+    "a report of a mutant of a status that StrykerJS does not give",
+    {
+      [PATH_OF_THE_REPORT]: reportWith({
+        "scripts/a.ts": {
+          source: SOURCE_OF_A,
+          mutants: [mutantWith("Dead", 1)],
+        },
+      }),
+    },
+  ],
 ] as const) {
   test(`${what} cannot be read`, () => {
     assert.throws(
@@ -131,3 +146,24 @@ for (const [what, files] of [
     );
   });
 }
+
+test("the report of three runs holds the files of every run, a file of a later run in place of the same file of an earlier one, and the other fields of the last run as they were", () => {
+  const root = folderWith({});
+  const reportOf = (files: Record<string, unknown>, version: string) => {
+    writeFilesIn(root, {
+      [PATH_OF_THE_REPORT]: JSON.stringify({ schemaVersion: version, files }),
+    });
+    return reportOfARunIn(root);
+  };
+  const first = reportOf({ "scripts/a.ts": 1, "scripts/b.ts": 1 }, "1");
+  const second = reportOf({ "scripts/b.ts": 2 }, "2");
+  const third = reportOf({ "scripts/c.ts": 3 }, "3");
+  keepTheReportOfTheRunsIn(root, [first, second, third]);
+  assert.equal(
+    readFileSync(join(root, PATH_OF_THE_REPORT), "utf8"),
+    JSON.stringify({
+      files: { "scripts/a.ts": 1, "scripts/b.ts": 2, "scripts/c.ts": 3 },
+      schemaVersion: "3",
+    }),
+  );
+});

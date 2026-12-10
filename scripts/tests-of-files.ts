@@ -3,7 +3,13 @@ import { dirname, join, normalize, relative } from "node:path";
 
 import * as z from "zod";
 
-const TEST_FILES = ["lint/**/*.test.ts", "scripts/**/*.test.ts"];
+const FOLDERS_OF_THE_TESTS = ["lint", "scripts"];
+
+const ENDING_OF_A_TEST = ".test.ts";
+
+const TEST_FILES = FOLDERS_OF_THE_TESTS.map((folder) =>
+  join(folder, "**", `*${ENDING_OF_A_TEST}`),
+);
 
 const manifest = z.object({ name: z.string() });
 
@@ -11,7 +17,10 @@ function importOfAScriptIn(root: string) {
   const { name } = manifest.parse(
     JSON.parse(readFileSync(join(root, "package.json"), "utf8")),
   );
-  return new RegExp(`["']${RegExp.escape(name)}/scripts/([\\w-]+)["']`, "g");
+  return new RegExp(
+    `["']${RegExp.escape(name)}/(scripts|parts)/([\\w/-]+)["']`,
+    "g",
+  );
 }
 
 const startByAnAddress =
@@ -31,12 +40,16 @@ function fileOfTheRepository(root: string, path: string) {
   return [file];
 }
 
-function filesNamedInSource(root: string, file: string, source: string) {
+function filesImportedIn(root: string, source: string) {
+  return [...source.matchAll(importOfAScriptIn(root))].flatMap(
+    ([, folder, name]) =>
+      fileOfTheRepository(root, join(root, folder ?? "", `${name}.ts`)),
+  );
+}
+
+function filesStartedIn(root: string, file: string, source: string) {
   const folder = join(root, dirname(file));
   return [
-    ...[...source.matchAll(importOfAScriptIn(root))].flatMap(([, name]) =>
-      fileOfTheRepository(root, join(root, "scripts", `${name}.ts`)),
-    ),
     ...[...source.matchAll(startByAnAddress)].flatMap(([, address]) =>
       fileOfTheRepository(root, join(folder, address ?? "")),
     ),
@@ -54,6 +67,13 @@ function filesNamedInSource(root: string, file: string, source: string) {
   ];
 }
 
+function filesNamedInSource(root: string, file: string, source: string) {
+  return [
+    ...filesImportedIn(root, source),
+    ...filesStartedIn(root, file, source),
+  ];
+}
+
 function filesNamedInAnotherFile(root: string, file: string, text: string) {
   const folder = join(root, dirname(file));
   return [...text.matchAll(pathOfAScriptInAFile)].flatMap(([, path]) =>
@@ -67,15 +87,43 @@ function filesNamedIn(root: string, file: string) {
   return filesNamedInAnotherFile(root, file, text);
 }
 
-export function filesReachedBy(root: string, testFile: string) {
-  const reached = new Set<string>();
-  const waiting = filesNamedIn(root, testFile);
-  for (let file = waiting.pop(); file !== undefined; file = waiting.pop()) {
-    if (reached.has(file)) continue;
-    reached.add(file);
-    waiting.push(...filesNamedIn(root, file));
+function filesWalkedFrom(first: string[], next: (file: string) => string[]) {
+  const walked = new Set(first);
+  for (const file of walked) {
+    for (const found of next(file)) {
+      walked.add(found);
+    }
   }
-  return reached;
+  return walked;
+}
+
+export function filesReachedBy(root: string, testFile: string) {
+  return filesWalkedFrom(filesNamedIn(root, testFile), (file) =>
+    filesNamedIn(root, file),
+  );
+}
+
+export function filesStartedBy(root: string, testFile: string) {
+  const sourceOf = (file: string) => readFileSync(join(root, file), "utf8");
+  const importing = filesWalkedFrom([testFile], (file) =>
+    filesImportedIn(root, sourceOf(file)),
+  );
+  return new Set(
+    [...importing].flatMap((file) =>
+      filesStartedIn(root, file, sourceOf(file)),
+    ),
+  );
+}
+
+export function isATestFile(path: string) {
+  return path.endsWith(ENDING_OF_A_TEST);
+}
+
+export function isATestFileInItsPlace(path: string) {
+  return (
+    isATestFile(path) &&
+    FOLDERS_OF_THE_TESTS.some((folder) => path.startsWith(`${folder}/`))
+  );
 }
 
 export function testFilesIn(root: string) {
@@ -87,26 +135,4 @@ export function filesOfPatterns(root: string, patterns: string[]) {
     patterns.map((pattern) => normalize(pattern)),
     { cwd: root },
   ).toSorted();
-}
-
-export function testFilesOf(root: string, mutatedPatterns: string[]) {
-  const testFiles = testFilesIn(root);
-  const mutatedFiles = filesOfPatterns(root, mutatedPatterns).filter(
-    (file) => !testFiles.includes(file),
-  );
-  const reachedByEach = testFiles.map((testFile) => ({
-    testFile,
-    reached: [...filesReachedBy(root, testFile)],
-  }));
-  const reachedBySomeTest = (file: string) =>
-    reachedByEach.some(({ reached }) => reached.includes(file));
-  if (mutatedFiles.length === 0 || !mutatedFiles.every(reachedBySomeTest))
-    return testFiles;
-  return reachedByEach
-    .filter(
-      ({ reached }) =>
-        reached.some((file) => mutatedFiles.includes(file)) ||
-        !reached.some((file) => file.endsWith(".ts")),
-    )
-    .map(({ testFile }) => testFile);
 }

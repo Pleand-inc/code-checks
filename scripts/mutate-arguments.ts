@@ -32,10 +32,8 @@ export function givenNamesOf(callerArguments: string[]) {
     .filter((name) => name !== "");
 }
 
-export function mutatedFilesOf(callerArguments: string[]) {
-  return givenNamesOf(callerArguments)?.map((file) =>
-    file.replace(rangeOfAFile, ""),
-  );
+export function fileOfAName(name: string) {
+  return name.replace(rangeOfAFile, "");
 }
 
 export function survivorsAskedIn(callerArguments: string[]) {
@@ -57,6 +55,9 @@ export function argumentsWithTheNames(
         : [token.index],
     ),
   );
+  if (wordsOfTheFiles.size === 0) {
+    return ["--mutate", names.join(","), ...callerArguments];
+  }
   const first = Math.min(...wordsOfTheFiles);
   return callerArguments.flatMap((word, index) => {
     if (index === first) {
