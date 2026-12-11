@@ -1,3 +1,5 @@
+import { commentLinesOfRust } from "code-checks/scripts/rust-text";
+
 const FILE_WITH_SLASH_COMMENTS = /\.(?:qnt|json)$/;
 const FILE_WITH_HASH_COMMENTS =
   /\.(?:ya?ml|toml|sh)$|(?:^|\/)\.\w*ignore$|^\.husky\/[^/]+$/;
@@ -15,6 +17,9 @@ export function syntaxOf(file: string) {
   if (file.endsWith(".md")) {
     return "markdown";
   }
+  if (file.endsWith(".rs")) {
+    return "rust";
+  }
   if (FILE_WITH_HASH_COMMENTS.test(file)) {
     return "hash";
   }
@@ -23,11 +28,13 @@ export function syntaxOf(file: string) {
 
 type Syntax = NonNullable<ReturnType<typeof syntaxOf>>;
 
+type SyntaxOfLines = Exclude<Syntax, "rust">;
+
 const COMMENT = {
   slash: /\/\/|\/\*/,
   hash: /^\s*#/,
   markdown: /<!--/,
-} satisfies Record<Syntax, RegExp>;
+} satisfies Record<SyntaxOfLines, RegExp>;
 
 function closesFence(fence: string, openFence: string) {
   return fence[0] === openFence[0] && fence.length >= openFence.length;
@@ -48,7 +55,7 @@ export function linesOutsideFences(lines: string[]) {
   });
 }
 
-function searchableLines(syntax: Syntax, lines: string[]) {
+function searchableLines(syntax: SyntaxOfLines, lines: string[]) {
   if (syntax === "slash") {
     return lines.map((line) => line.replaceAll(DOUBLE_QUOTED_STRING, '""'));
   }
@@ -72,6 +79,9 @@ function isReadByTool(lines: string[], index: number) {
 }
 
 export function commentLineNumbers(syntax: Syntax, text: string) {
+  if (syntax === "rust") {
+    return commentLinesOfRust(text);
+  }
   const lines = text.split("\n");
   return searchableLines(syntax, lines).flatMap((line, index) => {
     if (!COMMENT[syntax].test(line) || isReadByTool(lines, index)) {

@@ -1,0 +1,102 @@
+[
+  {
+    "lint": "warnings",
+    "level": "deny"
+  },
+  {
+    "lint": "clippy::pedantic",
+    "level": "deny"
+  },
+  {
+    "lint": "clippy::missing_errors_doc",
+    "level": "allow"
+  },
+  {
+    "lint": "clippy::missing_panics_doc",
+    "level": "allow"
+  },
+  {
+    "lint": "unsafe_code",
+    "level": "forbid"
+  },
+  {
+    "lint": "unused_must_use",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::unwrap_used",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::expect_used",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::panic",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::todo",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::unimplemented",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::unreachable",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::dbg_macro",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::indexing_slicing",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::string_slice",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::as_conversions",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::exit",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::mem_forget",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::wildcard_enum_match_arm",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::let_underscore_must_use",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::unused_result_ok",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::map_err_ignore",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::disallowed_types",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::disallowed_methods",
+    "level": "forbid"
+  },
+  {
+    "lint": "clippy::redundant_type_annotations",
+    "level": "forbid"
+  }
+]

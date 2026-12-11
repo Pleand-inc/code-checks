@@ -100,3 +100,15 @@ test("exits with 2 and says that git failed when git cannot list the files of th
     },
   );
 });
+
+test("prints file and line of a documentation comment in a Rust file, and exits with 1", () => {
+  assert.deepEqual(
+    findComments(
+      trackedRepository({
+        "src/main.rs":
+          '/// Starts the program.\nfn main() {\n    println!("//");\n}\n',
+      }),
+    ),
+    { status: 1, reported: ["src/main.rs:1"], firstLineOfError: "" },
+  );
+});

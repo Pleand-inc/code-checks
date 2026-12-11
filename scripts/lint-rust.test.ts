@@ -1,0 +1,580 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { programNamed } from "code-checks/scripts/ledger-of-a-test";
+import { repositoryOfGitWith } from "code-checks/scripts/repository-of-a-test";
+
+const script = fileURLToPath(new URL("lint-rust.ts", import.meta.url));
+
+const PLACE_OF_A_FAULT =
+  /^(?: *--> )?((?:[\w.-]+\/)*[\w.-]+\.(?:rs|toml)(?::\d+)?)[: ]/gm;
+
+function text(...lines: string[]) {
+  return `${lines.join("\n")}\n`;
+}
+
+function manifestOf(name: string) {
+  return text(
+    "[package]",
+    `name = "${name}"`,
+    'version = "0.0.0"',
+    'edition = "2024"',
+  );
+}
+
+const FAILURE = [
+  "#[derive(Debug)]",
+  "enum Failure {",
+  "    Empty,",
+  "    Short,",
+  "    Long,",
+  "}",
+  "",
+  "fn fallible(text: &str) -> Result<usize, Failure> {",
+  "    match text.len() {",
+  "        0 => Err(Failure::Empty),",
+  "        1 => Err(Failure::Short),",
+  "        9.. => Err(Failure::Long),",
+  "        length => Ok(length),",
+  "    }",
+  "}",
+  "",
+];
+
+const MAIN_THAT_PRINTS = [
+  "fn main() {",
+  '    println!("{:?}", fallible("text"));',
+  "}",
+];
+
+const UNWRAP = [
+  "fn main() {",
+  '    println!("{}", "1".parse::<u8>().unwrap());',
+  "}",
+];
+
+function crateWith(files: Record<string, string>) {
+  return repositoryOfGitWith({
+    "Cargo.toml": manifestOf("crate-of-a-test"),
+    ".gitignore": "target\n",
+    ...files,
+  });
+}
+
+function crateWhoseMainIs(...lines: string[]) {
+  return crateWith({ "src/main.rs": text(...lines) });
+}
+
+function lintStartedIn(
+  folder: string,
+  more: { words?: string[]; variables?: NodeJS.ProcessEnv } = {},
+) {
+  const run = spawnSync(process.execPath, [script, ...(more.words ?? [])], {
+    cwd: folder,
+    encoding: "utf8",
+    env: { ...process.env, ...more.variables },
+  });
+  const places = Array.from(
+    `${run.stdout}${run.stderr}`.matchAll(PLACE_OF_A_FAULT),
+    (place) => place[1],
+  );
+  return {
+    status: run.status,
+    reported: Array.from(new Set(places)).toSorted(),
+    output: `${run.stdout}${run.stderr}`,
+  };
+}
+
+function faultsOf(folder: string) {
+  const { status, reported } = lintStartedIn(folder);
+  return { status, reported };
+}
+
+function linesOf(file: string, lines: number[]) {
+  return lines.map((line) => `${file}:${line}`).toSorted();
+}
+
+test("prints nothing and exits with 0 on a crate without a fault, which has no dependency, no table of lints and no settings file", () => {
+  const { status, output } = lintStartedIn(
+    crateWhoseMainIs(...FAILURE, ...MAIN_THAT_PRINTS),
+  );
+  assert.deepEqual({ status, output }, { status: 0, output: "" });
+});
+
+test("prints the file and the line of an unwrap in a crate that sets no level, and exits with 1", () => {
+  assert.deepEqual(faultsOf(crateWhoseMainIs(...UNWRAP)), {
+    status: 1,
+    reported: ["src/main.rs:2"],
+  });
+});
+
+test("prints the faults of two files of one crate", () => {
+  assert.deepEqual(
+    faultsOf(
+      crateWith({
+        "src/main.rs": text(
+          "mod other;",
+          "",
+          "fn main() {",
+          '    println!("{}", other::widened("1".parse::<usize>().unwrap()));',
+          "}",
+        ),
+        "src/other.rs": text(
+          "pub fn widened(value: usize) -> u64 {",
+          "    value as u64",
+          "}",
+        ),
+      }),
+    ).reported,
+    ["src/main.rs:4", "src/other.rs:2"],
+  );
+});
+
+test("prints a fault of a target of tests", () => {
+  assert.deepEqual(
+    faultsOf(
+      crateWith({
+        "src/main.rs": text("fn main() {}"),
+        "tests/widening.rs": text(
+          "#[test]",
+          "fn widens() {",
+          "    assert_eq!(1_usize as u64, 1);",
+          "}",
+        ),
+      }),
+    ).reported,
+    ["tests/widening.rs:3"],
+  );
+});
+
+test("prints the faults of each member of a workspace that it is started in, those of Clippy and those of the text", () => {
+  assert.deepEqual(
+    faultsOf(
+      repositoryOfGitWith({
+        "Cargo.toml": text(
+          "[workspace]",
+          'members = ["one", "other"]',
+          'resolver = "3"',
+        ),
+        ".gitignore": "target\n",
+        "one/Cargo.toml": manifestOf("one"),
+        "one/src/main.rs": text(...UNWRAP),
+        "other/Cargo.toml": manifestOf("other"),
+        "other/src/main.rs": text(
+          "macro_rules! twice {",
+          "    ($value:expr) => {",
+          "        $value * 2",
+          "    };",
+          "}",
+          "",
+          "fn main() {",
+          '    println!("{}", twice!(1));',
+          "}",
+        ),
+      }),
+    ).reported,
+    ["one/src/main.rs:2", "other/src/main.rs:1"],
+  );
+});
+
+test("prints a warning of the compiler as a fault, and exits with 1", () => {
+  assert.deepEqual(
+    faultsOf(crateWhoseMainIs("fn main() {", "    let never_read = 1;", "}")),
+    { status: 1, reported: ["src/main.rs:2"] },
+  );
+});
+
+test("lints the crate of the manifest that --manifest-path names, its text included, when it is started in another folder", () => {
+  const crate = crateWith({
+    "src/main.rs": text("async fn later() {}", "", ...UNWRAP),
+  });
+  const { status, reported } = lintStartedIn(repositoryOfGitWith({}), {
+    words: ["--manifest-path", join(crate, "Cargo.toml")],
+  });
+  assert.deepEqual(
+    { status, reported },
+    { status: 1, reported: ["src/main.rs:1", "src/main.rs:4"] },
+  );
+});
+
+test("says that cargo was not found, and exits with 2, when PATH holds no cargo", () => {
+  const { status, output } = lintStartedIn(
+    crateWhoseMainIs(...FAILURE, ...MAIN_THAT_PRINTS),
+    { variables: { PATH: dirname(programNamed("git", "exit 0")) } },
+  );
+  assert.deepEqual(
+    { status, firstLine: output.split("\n")[0] },
+    { status: 2, firstLine: "cargo was not found" },
+  );
+});
+
+test("prints the message of cargo, and exits with 1, when the manifest that is named is not there", () => {
+  const { status, output } = lintStartedIn(repositoryOfGitWith({}), {
+    words: ["--manifest-path", "Cargo.toml"],
+  });
+  assert.deepEqual(
+    { status, firstLine: output.split("\n")[0] },
+    {
+      status: 1,
+      firstLine: "error: manifest path `Cargo.toml` does not exist",
+    },
+  );
+});
+
+test("prints the message of cargo, and exits with 1, when Cargo.toml is not a manifest", () => {
+  const { status, output } = lintStartedIn(
+    repositoryOfGitWith({ "Cargo.toml": "not a manifest\n" }),
+  );
+  assert.deepEqual(
+    { status, namesTheManifest: output.includes("Cargo.toml") },
+    { status: 1, namesTheManifest: true },
+  );
+});
+
+test("prints a fault of the text and a fault of Clippy of one crate in one start", () => {
+  assert.deepEqual(
+    faultsOf(
+      crateWith({
+        "src/main.rs": text("mod borrowed;", "", ...UNWRAP),
+        "src/borrowed.rs": text(
+          "pub struct Borrowed<'a> {",
+          "    pub text: &'a str,",
+          "}",
+        ),
+      }),
+    ).reported,
+    ["src/borrowed.rs:1", "src/main.rs:4"],
+  );
+});
+
+test("prints a fault of the text with its file, line and form, and exits with 1, when Clippy finds none", () => {
+  const { status, output } = lintStartedIn(
+    crateWith({
+      "src/main.rs": text(
+        "mod borrowed;",
+        "",
+        "fn main() {",
+        '    println!("{}", borrowed::Borrowed { text: "a" }.text);',
+        "}",
+      ),
+      "src/borrowed.rs": text(
+        "pub struct Borrowed<'a> {",
+        "    pub text: &'a str,",
+        "}",
+      ),
+    }),
+  );
+  assert.deepEqual(
+    { status, output },
+    { status: 1, output: "src/borrowed.rs:1: a lifetime with a name\n" },
+  );
+});
+
+const FORMS_THAT_END_THE_PROGRAM_OR_DROP_A_RESULT = {
+  unwrapped: 'println!("{}", fallible(text).unwrap());',
+  expected: 'println!("{}", fallible(text).expect("a length"));',
+  panics: 'panic!("{text}");',
+  later: 'todo!("{text}");',
+  never_written: 'unimplemented!("{text}");',
+  never_reached: 'unreachable!("{text}");',
+  printed: "dbg!(text);",
+  indexed: 'println!("{}", text.as_bytes()[0]);',
+  sliced: 'println!("{}", &text[0..1]);',
+  widened: 'println!("{}", text.len() as u64);',
+  read_raw: 'println!("{}", unsafe { *text.as_ptr() });',
+  exits: "std::process::exit(i32::from(text.is_empty()));",
+  aborts: "if text.is_empty() { std::process::abort(); }",
+  forgets: "std::mem::forget(text.to_owned());",
+  named:
+    'if let Err(failure) = fallible(text) { println!("{}", match failure { Failure::Empty => "empty", _ => "another" }); }',
+  dropped_by_a_name: "let _ = fallible(text);",
+  dropped_by_ok: "fallible(text).ok();",
+  dropped_by_a_statement: "fallible(text);",
+  dropped_by_a_closure:
+    'if let Err(failure) = fallible(text).map_err(|_| Failure::Long) { println!("{failure:?}"); }',
+};
+
+test("prints the line of each form that ends the program or drops a result, outside test code", () => {
+  const forms = Object.entries(FORMS_THAT_END_THE_PROGRAM_OR_DROP_A_RESULT);
+  assert.deepEqual(
+    faultsOf(
+      crateWhoseMainIs(
+        ...forms.map(([name, body]) => `fn ${name}(text: &str) { ${body} }`),
+        ...FAILURE,
+        "fn main() {",
+        `    let forms: [fn(&str); ${forms.length}] = [${forms.map(([name]) => name).join(", ")}];`,
+        "    for form in forms {",
+        '        form("text");',
+        "    }",
+        "}",
+      ),
+    ).reported,
+    linesOf(
+      "src/main.rs",
+      forms.map((_form, index) => index + 1),
+    ),
+  );
+});
+
+test("does not report an index of an array that the compiler checks", () => {
+  assert.deepEqual(
+    faultsOf(
+      crateWhoseMainIs(
+        "fn main() {",
+        "    let values = [1, 2, 3];",
+        '    println!("{}", values[0]);',
+        "}",
+      ),
+    ),
+    { status: 0, reported: [] },
+  );
+});
+
+test("lets unwrap, expect, an index and panic! pass in a test and in another function of a module of tests", () => {
+  assert.deepEqual(
+    faultsOf(
+      crateWhoseMainIs(
+        ...FAILURE,
+        ...MAIN_THAT_PRINTS,
+        "",
+        "#[test]",
+        "fn a_test_outside_a_module() {",
+        '    assert_eq!(fallible("text").unwrap(), 4);',
+        '    assert_eq!(fallible("text").expect("a length"), 4);',
+        '    assert_eq!("text".as_bytes()[0], 116);',
+        '    match fallible("") {',
+        '        Ok(length) => panic!("{length}"),',
+        '        Err(failure) => println!("{failure:?}"),',
+        "    }",
+        "}",
+        "",
+        "#[cfg(test)]",
+        "mod tests {",
+        "    use super::fallible;",
+        "",
+        "    fn length_of(text: &str) -> usize {",
+        "        match text.as_bytes()[0] {",
+        '            0 => panic!("starts with zero"),',
+        '            _ => fallible(text).unwrap() + fallible(text).expect("a length"),',
+        "        }",
+        "    }",
+        "",
+        "    #[test]",
+        "    fn doubles() {",
+        '        assert_eq!(length_of("text"), 8);',
+        "    }",
+        "}",
+      ),
+    ),
+    { status: 0, reported: [] },
+  );
+});
+
+test("reports dbg!, todo!, as and a dropped result in a test", () => {
+  assert.deepEqual(
+    faultsOf(
+      crateWhoseMainIs(
+        ...FAILURE,
+        ...MAIN_THAT_PRINTS,
+        "",
+        "#[test]",
+        "fn a_test() {",
+        '    dbg!("text");',
+        '    assert_eq!("text".len() as u64, 4);',
+        '    let _ = fallible("text");',
+        "    todo!();",
+        "}",
+      ),
+    ).reported,
+    linesOf("src/main.rs", [23, 24, 25, 26]),
+  );
+});
+
+test("reports an allow attribute of a crate, which keeps Clippy from reporting the warning that it names", () => {
+  assert.deepEqual(
+    faultsOf(
+      crateWhoseMainIs(
+        "#![allow(unused_variables)]",
+        "",
+        "fn main() {",
+        "    let never_read = 1;",
+        "}",
+      ),
+    ),
+    { status: 1, reported: ["src/main.rs:1"] },
+  );
+});
+
+test("reports a function of four parameters and a method of a receiver and three more, and not a method of a receiver and two more", () => {
+  assert.deepEqual(
+    faultsOf(
+      crateWhoseMainIs(
+        "struct Sum(u8);",
+        "",
+        "impl Sum {",
+        "    fn of_three(&self, one: u8, two: u8) -> u8 {",
+        "        self.0 + one + two",
+        "    }",
+        "",
+        "    fn of_four(&self, one: u8, two: u8, three: u8) -> u8 {",
+        "        self.of_three(one, two) + three",
+        "    }",
+        "}",
+        "",
+        "fn sum_of(one: u8, two: u8, three: u8, four: u8) -> u8 {",
+        "    Sum(one).of_four(two, three, four)",
+        "}",
+        "",
+        "fn main() {",
+        '    println!("{}", sum_of(1, 2, 3, 4));',
+        "}",
+      ),
+    ).reported,
+    linesOf("src/main.rs", [8, 13]),
+  );
+});
+
+const ATOMIC_TYPES = [
+  "AtomicBool",
+  "AtomicI8",
+  "AtomicI16",
+  "AtomicI32",
+  "AtomicI64",
+  "AtomicIsize",
+  "AtomicU8",
+  "AtomicU16",
+  "AtomicU32",
+  "AtomicU64",
+  "AtomicPtr<u8>",
+];
+
+const USES_OF_A_REFUSED_TYPE = [
+  "use std::rc::Rc;",
+  "pub fn owner_of_one_thread(_value: &Rc<u8>) {}",
+  "pub fn owner_of_threads(_value: &std::sync::Arc<u8>) {}",
+  "pub struct Changed { pub value: std::cell::RefCell<u8> }",
+  'pub fn copied() { println!("{}", std::cell::Cell::new(1).get()); }',
+  "pub fn written_once(_value: &std::cell::OnceCell<u8>) {}",
+  "pub fn made_late(_value: &std::cell::LazyCell<u8>) {}",
+  "pub fn locked(_value: &std::sync::Mutex<u8>) {}",
+  "pub fn locked_for_writing(_value: &std::sync::RwLock<u8>) {}",
+  "pub fn written_once_by_threads(_value: &std::sync::OnceLock<u8>) {}",
+  "pub fn made_late_by_threads(_value: &std::sync::LazyLock<u8>) {}",
+  "pub static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);",
+  ...ATOMIC_TYPES.map(
+    (type, index) =>
+      `pub fn atomic_${index}(_value: &std::sync::atomic::${type}) {}`,
+  ),
+  "pub fn any_failure(_value: &dyn std::error::Error) {}",
+  "pub fn any_value(_value: &serde_json::Value) {}",
+];
+
+test("reports each use of a shared owner, of a failure without its kinds and of a value without its type, in a use line, a signature, a field, a static and an expression", () => {
+  assert.deepEqual(
+    faultsOf(
+      repositoryOfGitWith({
+        "Cargo.toml": text(
+          manifestOf("crate-of-a-test"),
+          "[dependencies]",
+          'serde_json = { path = "serde_json" }',
+        ),
+        ".gitignore": "target\n",
+        "src/lib.rs": text(...USES_OF_A_REFUSED_TYPE),
+        "serde_json/Cargo.toml": manifestOf("serde_json"),
+        "serde_json/src/lib.rs": text("pub enum Value {", "    Null,", "}"),
+      }),
+    ).reported,
+    linesOf(
+      "src/lib.rs",
+      USES_OF_A_REFUSED_TYPE.map((_use, index) => index + 1),
+    ),
+  );
+});
+
+test("reports a fault of the group pedantic: a condition that is negated before an else, and a String taken by value and only read", () => {
+  assert.deepEqual(
+    faultsOf(
+      crateWhoseMainIs(
+        "fn length_of(text: String) -> usize {",
+        "    text.len()",
+        "}",
+        "",
+        "fn main() {",
+        "    if !std::env::args().any(|word| word.is_empty()) {",
+        '        println!("{}", length_of(String::new()));',
+        "    } else {",
+        '        println!("empty");',
+        "    }",
+        "}",
+      ),
+    ).reported,
+    linesOf("src/main.rs", [1, 6]),
+  );
+});
+
+test("does not report a public function for a missing section of a documentation comment, whether it returns a Result or holds an assertion, which the text reports", () => {
+  const { status, output } = lintStartedIn(
+    crateWith({
+      "src/lib.rs": text(
+        "pub fn parsed(text: &str) -> Result<u8, std::num::ParseIntError> {",
+        "    text.parse()",
+        "}",
+        "",
+        "pub fn checked(value: u8) {",
+        '    assert!(value < 9, "too large");',
+        "}",
+      ),
+    }),
+  );
+  assert.deepEqual(
+    { status, output },
+    { status: 1, output: "src/lib.rs:6: an assertion outside test code\n" },
+  );
+});
+
+test("reports a local variable whose type is written again beside the call that names it", () => {
+  assert.deepEqual(
+    faultsOf(
+      crateWhoseMainIs(
+        "fn main() {",
+        "    let text: String = String::new();",
+        '    println!("{text}");',
+        "}",
+      ),
+    ).reported,
+    ["src/main.rs:2"],
+  );
+});
+
+test("does not read a Rust file that git ignores", () => {
+  assert.deepEqual(
+    faultsOf(
+      crateWith({
+        ".gitignore": "target\nkept-out\n",
+        "src/main.rs": text("fn main() {}"),
+        "kept-out/later.rs": text("async fn later() {}"),
+      }),
+    ),
+    { status: 0, reported: [] },
+  );
+});
+
+test("reports the settings that a crate holds of its own: a table of lints, a settings file and flags of the compiler", () => {
+  assert.deepEqual(
+    faultsOf(
+      crateWith({
+        "Cargo.toml": text(manifestOf("crate-of-a-test"), "[lints.clippy]"),
+        "clippy.toml": "",
+        ".cargo/config.toml": text("[build]", "rustflags = []"),
+        "src/main.rs": text("fn main() {}"),
+      }),
+    ),
+    {
+      status: 1,
+      reported: [".cargo/config.toml:2", "Cargo.toml:6", "clippy.toml"],
+    },
+  );
+});
