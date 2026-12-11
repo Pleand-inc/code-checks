@@ -379,10 +379,11 @@ test("the numbers of the principles are those that start an item of a list at th
       "## 12. Records",
       "",
       "- 12-1 A record names the run that wrote it.",
+      "- 2.1-1 A number may hold a dot.",
       "",
     ].join("\n"),
   });
-  assert.deepEqual(principlesIn(root), ["M-1", "M-2", "M-12", "12-1"]);
+  assert.deepEqual(principlesIn(root), ["M-1", "M-2", "M-12", "12-1", "2.1-1"]);
 });
 
 test("without docs/principles.md there are no principles", () => {
