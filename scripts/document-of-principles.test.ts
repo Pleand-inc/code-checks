@@ -57,7 +57,7 @@ function namedAfterTheTable(lineAfter: string) {
   const { namedWithoutACheck } = principlesOf(
     documentOf([ROW_OF_M1], lineAfter),
   );
-  return ["M-1", "M-2", "M-7"].filter((number) =>
+  return ["M-1", "M-2", "M-7", "2.1-2"].filter((number) =>
     namedWithoutACheck.includes(number),
   );
 }
@@ -244,6 +244,17 @@ test("the line after the table gives the numbers that it names", () => {
     "M-2",
     "M-7",
   ]);
+});
+
+test("the line after the table gives a number that holds a dot, also before the full stop of its sentence or of an abbreviation", () => {
+  assert.deepEqual(
+    [
+      namedAfterTheTable("No check yet: 2.1-2, M-7."),
+      namedAfterTheTable("No check yet: M-7 and 2.1-2."),
+      namedAfterTheTable("No check yet, e.g. 2.1-2"),
+    ],
+    [["M-7", "2.1-2"], ["M-7", "2.1-2"], ["2.1-2"]],
+  );
 });
 
 test("the numbers that the lines after the table name are read line by line", () => {

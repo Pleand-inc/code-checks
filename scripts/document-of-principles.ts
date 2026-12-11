@@ -13,7 +13,7 @@ const START_OF_WHAT_ENDS_A_SENTENCE = /^(-\s|#)/;
 const ROW_OF_A_TABLE = /^\|(.*)\|$/;
 const RULE_UNDER_THE_HEAD_OF_A_TABLE = /^[\s|:-]+$/;
 const PATH_IN_CODE_MARKS = /`([^`]+)`/g;
-const CHARACTER_BETWEEN_NUMBERS = /[^A-Za-z0-9-]/;
+const CHARACTER_BETWEEN_NUMBERS = /[^A-Za-z0-9.-]|\.(?![A-Za-z0-9])/;
 
 interface Section {
   heading: string;
