@@ -59,6 +59,31 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/check-the-commit-of-principles.ts",
+    layer: "E",
+    summary:
+      "The check of a commit of principles, which a pre-commit hook runs: reads from git, in the repository it is started in, the branch, the commit where it left origin/develop, and the principles and the decision record as they are staged and as they are at that commit, and refuses a commit of a branch that changes a sentence outside its procedure.",
+    owns: ["scripts/check-the-commit-of-principles.test.ts"],
+    waits: [
+      {
+        on: "the end of each git command that it starts",
+        bound: "none of time; git answers from the local repository",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/commit-of-principles.ts",
+    layer: "L",
+    summary:
+      "Gives the faults of a commit from its branch and from the principles and the decision record, each as it is staged and as it is at the start of the branch.",
+    owns: ["scripts/commit-of-principles.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/copies-of-stryker.ts",
     layer: "L",
     summary:
@@ -72,6 +97,16 @@ export const entries = [
         kind: "S-1",
       },
     ],
+    from: [],
+  },
+  {
+    path: "scripts/document-of-principles.ts",
+    layer: "L",
+    summary:
+      "Reads a document of principles into its opening, its headings, its words, its sentences, the rows of its table of checks and the numbers named after it, and gives the pattern of the number of a sentence.",
+    owns: ["scripts/document-of-principles.test.ts"],
+    waits: [],
+    stays: [],
     from: [],
   },
   {

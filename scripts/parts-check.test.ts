@@ -14,6 +14,7 @@ import {
   principlesIn,
   staysOf,
 } from "code-checks/parts/read";
+import { principlesOf } from "code-checks/scripts/document-of-principles";
 import {
   branchOfGitWith,
   gitOfATestIn,
@@ -362,27 +363,47 @@ test("kinds out of their form are refused with the file of the kinds of code-che
   );
 });
 
-test("the numbers of the principles are those that start an item of a list at the start of a line", () => {
-  const root = repositoryOfGitWith({
-    "docs/principles.md": [
-      "# Principles",
-      "",
-      "M-9 is named here only in a sentence.",
-      "",
-      "## M. Mutation",
-      "",
-      "- M-1 A mutant asks whether the test that owns the code notices it.",
-      "  - M-8 is named in a list under a sentence.",
-      "-  M-2 Only an outcome that a test decides is counted.",
-      "- M-12 A part is run again only when what it watches changed.",
-      "",
-      "## 12. Records",
-      "",
-      "- 12-1 A record names the run that wrote it.",
-      "",
-    ].join("\n"),
-  });
-  assert.deepEqual(principlesIn(root), ["M-1", "M-2", "M-12", "12-1"]);
+test("the numbers of the principles are those that the reader of the document gives, also for a number that holds a dot and for items that are not written as a sentence is", () => {
+  const document = [
+    "# Principles",
+    "",
+    "M-9 is named here only in a sentence.",
+    "",
+    "## Words",
+    "",
+    "- Step-2 is the second step.",
+    "",
+    "## M. Mutation",
+    "",
+    "- M-1 A mutant asks whether the test that owns the code notices it.",
+    "  - M-8 is named in a list under a sentence.",
+    "* M-7 is an item under a star.",
+    "-  M-2 Only an outcome that a test decides is counted.",
+    "- M-12 A part is run again only when what it watches changed.",
+    "- M-13",
+    "",
+    "## 12. Records",
+    "",
+    "- 12-1 A record names the run that wrote it.",
+    "- 2.1-1 A number may hold a dot.",
+    "",
+  ].join("\n");
+  const numbers = principlesIn(
+    repositoryOfGitWith({ "docs/principles.md": document }),
+  );
+  assert.deepEqual(
+    numbers,
+    principlesOf(document).sentences.map((sentence) => sentence.number),
+  );
+  assert.deepEqual(numbers, [
+    "Step-2",
+    "M-1",
+    "M-2",
+    "M-12",
+    "M-13",
+    "12-1",
+    "2.1-1",
+  ]);
 });
 
 test("without docs/principles.md there are no principles", () => {
