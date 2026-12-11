@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process";
 
 import { faultsOfTheCommit } from "code-checks/scripts/commit-of-principles";
-import { SKILL_THAT_CHANGES_A_SENTENCE } from "code-checks/scripts/document-of-principles";
 
 const PRINCIPLES = "docs/principles.md";
 const RECORD = "docs/decisions.md";
 const BASE = "origin/develop";
+const SKILL_THAT_CHANGES_A_SENTENCE = "skills/changing-a-principle of Home";
 
 function git(...words: string[]) {
   return spawnSync("git", words, { encoding: "utf8" });
@@ -49,7 +49,7 @@ if (faults.length > 0) {
     [
       ...faults,
       `The start of a branch is the commit where it left ${BASE}.`,
-      `A sentence of ${PRINCIPLES} changes as ${SKILL_THAT_CHANGES_A_SENTENCE} of Home says.`,
+      `A sentence of ${PRINCIPLES} changes as ${SKILL_THAT_CHANGES_A_SENTENCE} says.`,
     ].join("\n"),
   );
   process.exitCode = 1;

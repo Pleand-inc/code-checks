@@ -1,4 +1,3 @@
-export const SKILL_THAT_CHANGES_A_SENTENCE = "skills/changing-a-principle";
 export const MARK_OF_A_PROPOSED_SENTENCE = "(proposed)";
 export const NUMBER_OF_A_PRINCIPLE = /[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*-\d+/;
 export const START_OF_A_SECTION = /^## /m;
