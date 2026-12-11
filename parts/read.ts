@@ -5,13 +5,12 @@ import { pathToFileURL } from "node:url";
 import { entryForm, kindForm } from "code-checks/parts/forms";
 import type { Entry, Kind } from "code-checks/parts/forms";
 import { kinds } from "code-checks/parts/kinds";
+import { principlesOf } from "code-checks/scripts/document-of-principles";
 import * as z from "zod";
 
 export const ENTRIES_FILE = "parts/entries/all.ts";
 
 export const KINDS_FILE = "code-checks/parts/kinds.ts";
-
-const NUMBER_OF_A_PRINCIPLE = /^-\s+([A-Za-z0-9]+-\d+)\s/gm;
 
 const entriesModule = z.object({ entries: z.array(z.unknown()) });
 
@@ -63,7 +62,7 @@ export function principlesIn(root: string) {
   if (!existsSync(file)) {
     return [];
   }
-  return Array.from(
-    readFileSync(file, "utf8").matchAll(NUMBER_OF_A_PRINCIPLE),
-  ).flatMap((match) => match.slice(1));
+  return principlesOf(readFileSync(file, "utf8")).sentences.map(
+    (sentence) => sentence.number,
+  );
 }
