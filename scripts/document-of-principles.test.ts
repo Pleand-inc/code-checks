@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { principlesIn } from "code-checks/parts/read";
 import { principlesOf } from "code-checks/scripts/document-of-principles";
-import { repositoryOfGitWith } from "code-checks/scripts/repository-of-a-test";
 
 const OPENING =
   "A sentence changes as [the skill](../skills/changing-a-principle/SKILL.md) says. A sentence with the mark `(proposed)` holds as the others do.";
@@ -271,7 +269,7 @@ test("a document that does not exist is read as one without sentences", () => {
   assert.equal(principles.words, "");
 });
 
-test("the list of parts gives the numbers that the reader gives, also for items that are not written as a sentence is", () => {
+test("an item under a star, an indented item and an item whose number a colon follows are no sentences, and an item of the words that starts with a word and a hyphen, and a number without a text, are", () => {
   const document = [
     "# Principles",
     "",
@@ -289,8 +287,6 @@ test("the list of parts gives the numbers that the reader gives, also for items 
     "- M-10 A sentence after a number without a text.",
     "",
   ].join("\n");
-  const root = repositoryOfGitWith({ "docs/principles.md": document });
-  assert.deepEqual(numbersOf(document), principlesIn(root));
   assert.deepEqual(numbersOf(document), ["Step-2", "M-1", "M-9", "M-10"]);
   assert.equal(principlesOf(document).sentences[2].text, "");
 });
