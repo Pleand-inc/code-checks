@@ -24,6 +24,7 @@ test("gives each file kind its comment syntax, and none to a kind it does not re
     "docs/.prettierignore",
     "notes.md",
     ".husky/README.md",
+    "src/main.rs",
     "scripts/a.ts",
     "LICENSE",
     ".husky/_/husky.sh.bak",
@@ -46,6 +47,7 @@ test("gives each file kind its comment syntax, and none to a kind it does not re
       ["docs/.prettierignore", "hash"],
       ["notes.md", "markdown"],
       [".husky/README.md", "markdown"],
+      ["src/main.rs", "rust"],
       ["scripts/a.ts", undefined],
       ["LICENSE", undefined],
       [".husky/_/husky.sh.bak", undefined],
@@ -180,5 +182,32 @@ test("a line a tool reads: an editor mode line between two marks, first or right
       commentLineNumbers("hash", "# -*- one mark"),
     ],
     [[2], [], [2], [3], [2], [1]],
+  );
+});
+
+test("rust syntax: the lines that the reading of Rust text gives, a documentation comment among them and no slashes of a string", () => {
+  assert.deepEqual(
+    commentLineNumbers(
+      "rust",
+      text("fn main() {} // one", "/// two", 'const SLASHES: &str = "//";'),
+    ),
+    [1, 2],
+  );
+});
+
+test("a line a tool reads: in a Rust file the editor mode line at its start, and neither an attribute of a crate nor a line that only holds the mark of an interpreter is an interpreter line", () => {
+  assert.deepEqual(
+    [
+      commentLineNumbers(
+        "rust",
+        text("// -*- mode: rust -*-", "// -*- one -*-"),
+      ),
+      commentLineNumbers(
+        "rust",
+        text('#![doc = "The crate."]', "// -*- mode: rust -*-"),
+      ),
+      commentLineNumbers("hash", text("# runs under #!/bin/sh")),
+    ],
+    [[2], [1, 2], [1]],
   );
 });
