@@ -1,0 +1,34 @@
+too-many-arguments-threshold = 3
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-panic-in-tests = true
+disallowed-types = [
+  { path = "std::rc::Rc", reason = "shared ownership" },
+  { path = "std::sync::Arc", reason = "shared ownership" },
+  { path = "std::cell::RefCell", reason = "a change behind a shared reference" },
+  { path = "std::cell::Cell", reason = "a change behind a shared reference" },
+  { path = "std::cell::OnceCell", reason = "a change behind a shared reference" },
+  { path = "std::cell::LazyCell", reason = "a change behind a shared reference" },
+  { path = "std::sync::Mutex", reason = "shared state" },
+  { path = "std::sync::RwLock", reason = "shared state" },
+  { path = "std::sync::OnceLock", reason = "a value of the whole program" },
+  { path = "std::sync::LazyLock", reason = "a value of the whole program" },
+  { path = "std::sync::atomic::AtomicBool", reason = "shared state" },
+  { path = "std::sync::atomic::AtomicI8", reason = "shared state" },
+  { path = "std::sync::atomic::AtomicI16", reason = "shared state" },
+  { path = "std::sync::atomic::AtomicI32", reason = "shared state" },
+  { path = "std::sync::atomic::AtomicI64", reason = "shared state" },
+  { path = "std::sync::atomic::AtomicIsize", reason = "shared state" },
+  { path = "std::sync::atomic::AtomicU8", reason = "shared state" },
+  { path = "std::sync::atomic::AtomicU16", reason = "shared state" },
+  { path = "std::sync::atomic::AtomicU32", reason = "shared state" },
+  { path = "std::sync::atomic::AtomicU64", reason = "shared state" },
+  { path = "std::sync::atomic::AtomicUsize", reason = "shared state" },
+  { path = "std::sync::atomic::AtomicPtr", reason = "shared state" },
+  { path = "std::error::Error", reason = "a failure without its kinds" },
+  { path = "serde_json::Value", reason = "a value from outside without its type" },
+]
+disallowed-methods = [
+  { path = "std::process::abort", reason = "an end of the program outside main" },
+]

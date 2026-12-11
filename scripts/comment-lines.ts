@@ -1,3 +1,5 @@
+import { commentLinesOfRust } from "code-checks/scripts/rust-text";
+
 const FILE_WITH_SLASH_COMMENTS = /\.(?:qnt|json)$/;
 const FILE_WITH_HASH_COMMENTS =
   /\.(?:ya?ml|toml|sh)$|(?:^|\/)\.\w*ignore$|^\.husky\/[^/]+$/;
@@ -5,7 +7,7 @@ const DOUBLE_QUOTED_STRING = /"(?:[^"\\]|\\.)*"/g;
 const INLINE_CODE = /(`+)(?!`).*?(?<!`)\1(?!`)/g;
 const OPENING_FENCE = /^\s*(`{3,}|~{3,})/;
 const CLOSING_FENCE = /^\s*(`{3,}|~{3,})\s*$/;
-const INTERPRETER_MARK = "#!";
+const INTERPRETER_LINE = /^#!(?!\[)/;
 const EDITOR_MODE_MARK = "-*-";
 
 export function syntaxOf(file: string) {
@@ -15,6 +17,9 @@ export function syntaxOf(file: string) {
   if (file.endsWith(".md")) {
     return "markdown";
   }
+  if (file.endsWith(".rs")) {
+    return "rust";
+  }
   if (FILE_WITH_HASH_COMMENTS.test(file)) {
     return "hash";
   }
@@ -23,11 +28,13 @@ export function syntaxOf(file: string) {
 
 type Syntax = NonNullable<ReturnType<typeof syntaxOf>>;
 
+type SyntaxOfLines = Exclude<Syntax, "rust">;
+
 const COMMENT = {
   slash: /\/\/|\/\*/,
   hash: /^\s*#/,
   markdown: /<!--/,
-} satisfies Record<Syntax, RegExp>;
+} satisfies Record<SyntaxOfLines, RegExp>;
 
 function closesFence(fence: string, openFence: string) {
   return fence[0] === openFence[0] && fence.length >= openFence.length;
@@ -48,7 +55,7 @@ export function linesOutsideFences(lines: string[]) {
   });
 }
 
-function searchableLines(syntax: Syntax, lines: string[]) {
+function searchableLines(syntax: SyntaxOfLines, lines: string[]) {
   if (syntax === "slash") {
     return lines.map((line) => line.replaceAll(DOUBLE_QUOTED_STRING, '""'));
   }
@@ -62,21 +69,26 @@ function searchableLines(syntax: Syntax, lines: string[]) {
 
 function isReadByTool(lines: string[], index: number) {
   const isFirst = index === 0;
-  const followsInterpreter =
-    index === 1 && lines[0].startsWith(INTERPRETER_MARK);
-  const namesInterpreter = isFirst && lines[index].startsWith(INTERPRETER_MARK);
+  const followsInterpreter = index === 1 && INTERPRETER_LINE.test(lines[0]);
+  const namesInterpreter = isFirst && INTERPRETER_LINE.test(lines[index]);
   const setsEditorMode =
     (isFirst || followsInterpreter) &&
     lines[index].split(EDITOR_MODE_MARK).length > 2;
   return namesInterpreter || setsEditorMode;
 }
 
+function numbersOfTheLinesWithAComment(syntax: Syntax, text: string) {
+  if (syntax === "rust") {
+    return commentLinesOfRust(text);
+  }
+  return searchableLines(syntax, text.split("\n")).flatMap((line, index) =>
+    COMMENT[syntax].test(line) ? [index + 1] : [],
+  );
+}
+
 export function commentLineNumbers(syntax: Syntax, text: string) {
   const lines = text.split("\n");
-  return searchableLines(syntax, lines).flatMap((line, index) => {
-    if (!COMMENT[syntax].test(line) || isReadByTool(lines, index)) {
-      return [];
-    }
-    return [index + 1];
-  });
+  return numbersOfTheLinesWithAComment(syntax, text).filter(
+    (number) => !isReadByTool(lines, number - 1),
+  );
 }

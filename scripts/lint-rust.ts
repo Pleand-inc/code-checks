@@ -1,0 +1,120 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { parseArgs } from "node:util";
+
+import {
+  argumentsOfTheLevels,
+  settingsOfItsOwnIn,
+} from "code-checks/scripts/rust-settings";
+import { refusedFormsOfRust } from "code-checks/scripts/rust-text";
+
+const settings = join(import.meta.dirname, "..", "rust");
+
+const FILE_THAT_MAY_HOLD_A_FAULT = /\.rs|\.toml|\.cargo\//;
+const SETTINGS_FOLDER_OF_CARGO_ABOVE = "../.cargo/";
+const EVERY_SETTINGS_FOLDER_OF_CARGO = ":(top,glob)**/.cargo/**";
+
+const { values: options } = parseArgs({
+  options: { "manifest-path": { type: "string" } },
+});
+
+function manifestOfTheWorkspace() {
+  const named = options["manifest-path"];
+  const located = spawnSync(
+    "cargo",
+    [
+      "locate-project",
+      "--workspace",
+      "--message-format",
+      "plain",
+      ...(named === undefined ? [] : ["--manifest-path", named]),
+    ],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+  );
+  if (located.error !== undefined) {
+    throw new Error(`cargo was not found\n${located.error.message}`);
+  }
+  return located.status === 0 ? located.stdout.trim() : undefined;
+}
+
+function isRead(file: string) {
+  return file.startsWith("../")
+    ? file.includes(SETTINGS_FOLDER_OF_CARGO_ABOVE)
+    : FILE_THAT_MAY_HOLD_A_FAULT.test(file);
+}
+
+function filesNotIgnoredFor(folder: string) {
+  const listing = spawnSync(
+    "git",
+    [
+      "ls-files",
+      "-z",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "--",
+      ".",
+      EVERY_SETTINGS_FOLDER_OF_CARGO,
+    ],
+    { cwd: folder, encoding: "utf8" },
+  );
+  if (listing.status !== 0) {
+    throw new Error(`git ls-files failed\n${listing.stderr}`);
+  }
+  return listing.stdout
+    .split("\0")
+    .filter((file) => isRead(file) && existsSync(join(folder, file)))
+    .toSorted();
+}
+
+function faultsOf(file: string, text: string) {
+  if (!file.endsWith(".rs")) {
+    return settingsOfItsOwnIn(file, text);
+  }
+  return refusedFormsOfRust(text).map(
+    ({ line, form }) => `${file}:${line}: ${form}`,
+  );
+}
+
+function faultsOfTheTextFor(folder: string) {
+  return filesNotIgnoredFor(folder).flatMap((file) =>
+    faultsOf(file, readFileSync(join(folder, file), "utf8")),
+  );
+}
+
+function statusOfClippyOn(manifest: string) {
+  return spawnSync(
+    "cargo",
+    [
+      "clippy",
+      "--quiet",
+      "--workspace",
+      "--all-targets",
+      "--manifest-path",
+      manifest,
+      "--",
+      ...argumentsOfTheLevels(
+        readFileSync(join(settings, "lints.json"), "utf8"),
+      ),
+    ],
+    { stdio: "inherit", env: { ...process.env, CLIPPY_CONF_DIR: settings } },
+  ).status;
+}
+
+function statusOfTheLintOf(manifest: string) {
+  const status = statusOfClippyOn(manifest);
+  const faults = faultsOfTheTextFor(dirname(manifest));
+  if (faults.length > 0) {
+    console.log(faults.join("\n"));
+  }
+  return status === 0 && faults.length === 0 ? 0 : 1;
+}
+
+try {
+  const manifest = manifestOfTheWorkspace();
+  process.exitCode = manifest === undefined ? 1 : statusOfTheLintOf(manifest);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 2;
+}

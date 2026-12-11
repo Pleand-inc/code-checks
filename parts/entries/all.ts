@@ -74,6 +74,16 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/comment-lines.ts",
+    layer: "L",
+    summary:
+      "Gives the comment syntax of a file from its path, and the numbers of the lines where a comment starts in a text of that syntax; the lines of a Rust file come from the reading of Rust text.",
+    owns: ["scripts/comment-lines.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/commit-of-principles.ts",
     layer: "L",
     summary:
@@ -149,6 +159,34 @@ export const entries = [
       },
     ],
     stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/lint-rust.ts",
+    layer: "E",
+    summary:
+      "The command of the lint of Rust, which asks cargo for the manifest of the package or the workspace, runs Clippy on every target of it with the levels and the settings of rust/, reads the Rust files, the manifests and the settings files that git lists under the folder of that manifest and in .cargo/ of the folders above it, and prints the faults of both.",
+    owns: ["scripts/lint-rust.test.ts"],
+    waits: [
+      {
+        on: "the end of cargo locate-project",
+        bound: "none of time; cargo answers from the manifests on the disk",
+      },
+      {
+        on: "the end of cargo clippy",
+        bound: "none of time; cargo ends when the crate is linted",
+      },
+      {
+        on: "the end of git ls-files",
+        bound: "none of time; git answers from the local repository",
+      },
+    ],
+    stays: [
+      {
+        code: 'readFileSync(join(settings, "lints.json"), "utf8")',
+        kind: "S-1",
+      },
+    ],
     from: [],
   },
   {
@@ -341,6 +379,26 @@ export const entries = [
       },
     ],
     stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/rust-settings.ts",
+    layer: "L",
+    summary:
+      "Reads the levels of the lint of Rust into the arguments of Clippy, and gives the lint settings that a file of a crate holds of its own: a table of lints of a manifest, a settings file of Clippy or rustfmt, and flags of the compiler in the settings of cargo.",
+    owns: ["scripts/rust-settings.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/rust-text.ts",
+    layer: "L",
+    summary:
+      "Reads the text of a Rust file into tokens, and gives the lines where a comment starts and the lines of the forms that the lint of Rust refuses by the text: a lifetime with a name, async, macro_rules!, an attribute that lowers a level, an assertion outside test code, a value dropped into an underscore and a closure with more than three parameters.",
+    owns: ["scripts/rust-text.test.ts"],
+    waits: [],
+    stays: [{ code: "endOfTheLevelFrom(code, from, [])", kind: "S-5" }],
     from: [],
   },
   {
