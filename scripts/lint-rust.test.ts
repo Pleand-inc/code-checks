@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { programNamed } from "code-checks/scripts/ledger-of-a-test";
-import { repositoryOfGitWith } from "code-checks/scripts/repository-of-a-test";
+import {
+  gitOfATestIn,
+  repositoryOfGitWith,
+  writeFilesIn,
+} from "code-checks/scripts/repository-of-a-test";
 
 const script = fileURLToPath(new URL("lint-rust.ts", import.meta.url));
 
@@ -111,6 +117,17 @@ test("prints the file and the line of an unwrap in a crate that sets no level, a
   });
 });
 
+test("lets main end the program with process::exit", () => {
+  const { status, output } = lintStartedIn(
+    crateWhoseMainIs(
+      "fn main() {",
+      "    std::process::exit(i32::from(std::env::args().count() > 1));",
+      "}",
+    ),
+  );
+  assert.deepEqual({ status, output }, { status: 0, output: "" });
+});
+
 test("prints the faults of two files of one crate", () => {
   assert.deepEqual(
     faultsOf(
@@ -200,6 +217,34 @@ test("lints the crate of the manifest that --manifest-path names, its text inclu
   );
 });
 
+test("lints the crate that holds the folder it is started in, the manifest of that crate included", () => {
+  const crate = crateWith({
+    "Cargo.toml": text(
+      manifestOf("crate-of-a-test"),
+      "[lints.rust]",
+      'unused_variables = "allow"',
+    ),
+    "src/main.rs": text("fn main() {", "    let never_read = 1;", "}"),
+  });
+  assert.deepEqual(faultsOf(join(crate, "src")), {
+    status: 1,
+    reported: ["Cargo.toml:6", "Cargo.toml:7"],
+  });
+});
+
+test("says that git ls-files failed, and exits with 2, in a crate outside a repository of git", () => {
+  const crate = mkdtempSync(join(tmpdir(), "code-checks-crate-"));
+  writeFilesIn(crate, {
+    "Cargo.toml": manifestOf("crate-of-a-test"),
+    "src/main.rs": text("fn main() {}"),
+  });
+  const { status, output } = lintStartedIn(crate);
+  assert.deepEqual(
+    { status, firstLine: output.split("\n")[0] },
+    { status: 2, firstLine: "git ls-files failed" },
+  );
+});
+
 test("says that cargo was not found, and exits with 2, when PATH holds no cargo", () => {
   const { status, output } = lintStartedIn(
     crateWhoseMainIs(...FAILURE, ...MAIN_THAT_PRINTS),
@@ -211,15 +256,15 @@ test("says that cargo was not found, and exits with 2, when PATH holds no cargo"
   );
 });
 
-test("prints the message of cargo, and exits with 1, when the manifest that is named is not there", () => {
+test("prints the message of cargo once, and exits with 1, when the manifest that is named is not there", () => {
   const { status, output } = lintStartedIn(repositoryOfGitWith({}), {
     words: ["--manifest-path", "Cargo.toml"],
   });
   assert.deepEqual(
-    { status, firstLine: output.split("\n")[0] },
+    { status, output },
     {
       status: 1,
-      firstLine: "error: manifest path `Cargo.toml` does not exist",
+      output: "error: manifest path `Cargo.toml` does not exist\n",
     },
   );
 });
@@ -291,6 +336,8 @@ const FORMS_THAT_END_THE_PROGRAM_OR_DROP_A_RESULT = {
   named:
     'if let Err(failure) = fallible(text) { println!("{}", match failure { Failure::Empty => "empty", _ => "another" }); }',
   dropped_by_a_name: "let _ = fallible(text);",
+  dropped_by_a_name_and_ok: "let _ = fallible(text).ok();",
+  dropped_without_a_name: "_ = fallible(text);",
   dropped_by_ok: "fallible(text).ok();",
   dropped_by_a_statement: "fallible(text);",
   dropped_by_a_closure:
@@ -562,19 +609,71 @@ test("does not read a Rust file that git ignores", () => {
   );
 });
 
-test("reports the settings that a crate holds of its own: a table of lints, a settings file and flags of the compiler", () => {
-  assert.deepEqual(
-    faultsOf(
-      crateWith({
-        "Cargo.toml": text(manifestOf("crate-of-a-test"), "[lints.clippy]"),
-        "clippy.toml": "",
-        ".cargo/config.toml": text("[build]", "rustflags = []"),
-        "src/main.rs": text("fn main() {}"),
-      }),
+test("reads the files in the order of their paths, tracked or not, and not a tracked file that is gone from the folder", () => {
+  const crate = crateWith({
+    "src/main.rs": text(
+      "mod borrowed;",
+      "",
+      "fn main() {",
+      '    assert_eq!(borrowed::Borrowed { text: "a" }.text.len(), 1);',
+      "}",
     ),
+    "src/borrowed.rs": text(
+      "pub struct Borrowed<'a> {",
+      "    pub text: &'a str,",
+      "}",
+    ),
+    "src/gone.rs": text("async fn later() {}"),
+  });
+  gitOfATestIn(crate, ["add", "src/borrowed.rs", "src/gone.rs"]);
+  rmSync(join(crate, "src", "gone.rs"));
+  const { status, output } = lintStartedIn(crate);
+  assert.deepEqual(
+    { status, output },
     {
       status: 1,
-      reported: [".cargo/config.toml:2", "Cargo.toml:6", "clippy.toml"],
+      output: text(
+        "src/borrowed.rs:1: a lifetime with a name",
+        "src/main.rs:4: an assertion outside test code",
+      ),
     },
   );
+});
+
+test("reports the settings that a crate holds of its own: a table of lints, a settings file and flags of the compiler, also in a settings file of cargo without an ending", () => {
+  const { status, output } = lintStartedIn(
+    crateWith({
+      "Cargo.toml": text(manifestOf("crate-of-a-test"), "[lints.clippy]"),
+      "clippy.toml": "",
+      ".cargo/config.toml": text("[build]", "rustflags = []"),
+      "member/.cargo/config": text("build.rustflags = []"),
+      "src/main.rs": text("fn main() {}"),
+    }),
+  );
+  assert.deepEqual(
+    { status, output },
+    {
+      status: 1,
+      output: text(
+        ".cargo/config.toml:2: flags of the compiler of its own",
+        "Cargo.toml:6: a table of lints of its own",
+        "clippy.toml: a settings file of its own",
+        "member/.cargo/config:1: flags of the compiler of its own",
+      ),
+    },
+  );
+});
+
+test("reports flags of the compiler in the settings of cargo of a folder above the crate, and not in those of a folder beside it", () => {
+  const repository = repositoryOfGitWith({
+    ".gitignore": "target\n",
+    ".cargo/config.toml": text("[build]", "rustflags = []"),
+    "beside/.cargo/config.toml": text("[build]", "rustflags = []"),
+    "crate/Cargo.toml": manifestOf("crate-of-a-test"),
+    "crate/src/main.rs": text("fn main() {}"),
+  });
+  assert.deepEqual(faultsOf(join(repository, "crate")), {
+    status: 1,
+    reported: ["../.cargo/config.toml:2"],
+  });
 });

@@ -23,27 +23,32 @@ const SETTINGS_FILES = [
   ".rustfmt.toml",
 ];
 
-const HEADING_OF_A_TABLE = /^\s*\[+\s*([^\]\s]+)\s*\]+/;
-const KEY = /^\s*([\w.-]+)\s*=/;
+const SPACE_OR_QUOTE = /[\s"']/g;
+const HEADING_OF_A_TABLE = /^\[([^\]]*)\]/;
+const KEY = /^([\w.-]+)=/g;
+const KEY_OF_AN_INLINE_TABLE = /[{,]([\w.-]+)=/g;
 const TABLE_OF_LINTS = /^(?:workspace\.)?lints(?:\.|$)/;
 const FLAGS_OF_THE_COMPILER = /rustflags/i;
 const FILE_OF_THE_SETTINGS_OF_CARGO = /(?:^|\/)\.cargo\//;
 
-function keyUnder(table: string, line: string) {
-  const key = KEY.exec(line)?.[1];
-  if (key === undefined) {
-    return undefined;
-  }
-  return table === "" ? key : `${table}.${key}`;
+function pathsSetBy(line: string, table: string) {
+  return Array.from(line.matchAll(KEY), ([, key]) => [
+    `${table}${key}`,
+    ...Array.from(
+      line.matchAll(KEY_OF_AN_INLINE_TABLE),
+      ([, inner]) => `${table}${key}.${inner}`,
+    ),
+  ]).flat();
 }
 
 function linesOfTheLintsOf(manifest: string) {
   let table = "";
   return manifest.split("\n").flatMap((line, index) => {
-    const heading = HEADING_OF_A_TABLE.exec(line)?.[1];
-    table = heading ?? table;
-    const path = heading ?? keyUnder(table, line);
-    return path !== undefined && TABLE_OF_LINTS.test(path) ? [index + 1] : [];
+    const bare = line.replaceAll(SPACE_OR_QUOTE, "");
+    const heading = HEADING_OF_A_TABLE.exec(bare)?.[1];
+    table = heading === undefined ? table : `${heading}.`;
+    const paths = heading === undefined ? pathsSetBy(bare, table) : [heading];
+    return paths.some((path) => TABLE_OF_LINTS.test(path)) ? [index + 1] : [];
   });
 }
 

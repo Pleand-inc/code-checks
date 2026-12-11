@@ -79,6 +79,29 @@ test("a manifest: each line of a table of lints, at the top or under workspace, 
   );
 });
 
+test("a manifest: a key or a heading of lints with spaces or quotes, after spaces, before a comment, and a key of lints of a table written on one line", () => {
+  assert.deepEqual(
+    settingsOfItsOwnIn(
+      "Cargo.toml",
+      text(
+        '"lints".clippy.unwrap_used = "allow"',
+        "  'lints' . rust . unsafe_code = \"allow\"",
+        'workspace = { members = ["one"], lints = { rust = { unsafe_code = "allow" } } }',
+        'workspace = { lints.rust.unsafe_code = "allow" }',
+        "  [ lints . clippy ]  # the levels",
+        "[[bin]]",
+        'name = "tool"',
+        "[workspace]",
+        'members = ["lints"]',
+        'package = { name = "lints", version = "1" }',
+      ),
+    ),
+    [1, 2, 3, 4, 5].map(
+      (line) => `Cargo.toml:${line}: a table of lints of its own`,
+    ),
+  );
+});
+
 test("a manifest: a key of lints before the first heading", () => {
   assert.deepEqual(
     settingsOfItsOwnIn(
@@ -89,7 +112,7 @@ test("a manifest: a key of lints before the first heading", () => {
   );
 });
 
-test("a manifest: a name, a dependency and a table that only hold the word are not reported, and no file of another name is read as a manifest", () => {
+test("a manifest: a name, a dependency, a table and a key of a table written on one line that only hold the word are not reported, and no file of another name is read as a manifest", () => {
   assert.deepEqual(
     [
       settingsOfItsOwnIn(
@@ -104,6 +127,8 @@ test("a manifest: a name, a dependency and a table that only hold the word are n
           "mylints = []",
           "[[bin]]",
           'name = "lints"',
+          "[workspace]",
+          'metadata = { lints = "none" }',
         ),
       ),
       settingsOfItsOwnIn("notes.toml", "[lints]"),

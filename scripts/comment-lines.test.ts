@@ -194,3 +194,20 @@ test("rust syntax: the lines that the reading of Rust text gives, a documentatio
     [1, 2],
   );
 });
+
+test("a line a tool reads: in a Rust file the editor mode line at its start, and neither an attribute of a crate nor a line that only holds the mark of an interpreter is an interpreter line", () => {
+  assert.deepEqual(
+    [
+      commentLineNumbers(
+        "rust",
+        text("// -*- mode: rust -*-", "// -*- one -*-"),
+      ),
+      commentLineNumbers(
+        "rust",
+        text('#![doc = "The crate."]', "// -*- mode: rust -*-"),
+      ),
+      commentLineNumbers("hash", text("# runs under #!/bin/sh")),
+    ],
+    [[2], [1, 2], [1]],
+  );
+});

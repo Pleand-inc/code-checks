@@ -7,7 +7,7 @@ const DOUBLE_QUOTED_STRING = /"(?:[^"\\]|\\.)*"/g;
 const INLINE_CODE = /(`+)(?!`).*?(?<!`)\1(?!`)/g;
 const OPENING_FENCE = /^\s*(`{3,}|~{3,})/;
 const CLOSING_FENCE = /^\s*(`{3,}|~{3,})\s*$/;
-const INTERPRETER_MARK = "#!";
+const INTERPRETER_LINE = /^#!(?!\[)/;
 const EDITOR_MODE_MARK = "-*-";
 
 export function syntaxOf(file: string) {
@@ -69,24 +69,26 @@ function searchableLines(syntax: SyntaxOfLines, lines: string[]) {
 
 function isReadByTool(lines: string[], index: number) {
   const isFirst = index === 0;
-  const followsInterpreter =
-    index === 1 && lines[0].startsWith(INTERPRETER_MARK);
-  const namesInterpreter = isFirst && lines[index].startsWith(INTERPRETER_MARK);
+  const followsInterpreter = index === 1 && INTERPRETER_LINE.test(lines[0]);
+  const namesInterpreter = isFirst && INTERPRETER_LINE.test(lines[index]);
   const setsEditorMode =
     (isFirst || followsInterpreter) &&
     lines[index].split(EDITOR_MODE_MARK).length > 2;
   return namesInterpreter || setsEditorMode;
 }
 
-export function commentLineNumbers(syntax: Syntax, text: string) {
+function numbersOfTheLinesWithAComment(syntax: Syntax, text: string) {
   if (syntax === "rust") {
     return commentLinesOfRust(text);
   }
+  return searchableLines(syntax, text.split("\n")).flatMap((line, index) =>
+    COMMENT[syntax].test(line) ? [index + 1] : [],
+  );
+}
+
+export function commentLineNumbers(syntax: Syntax, text: string) {
   const lines = text.split("\n");
-  return searchableLines(syntax, lines).flatMap((line, index) => {
-    if (!COMMENT[syntax].test(line) || isReadByTool(lines, index)) {
-      return [];
-    }
-    return [index + 1];
-  });
+  return numbersOfTheLinesWithAComment(syntax, text).filter(
+    (number) => !isReadByTool(lines, number - 1),
+  );
 }

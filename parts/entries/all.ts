@@ -165,9 +165,13 @@ export const entries = [
     path: "scripts/lint-rust.ts",
     layer: "E",
     summary:
-      "The command of the lint of Rust, which runs Clippy on every target of the package or the workspace of a manifest with the levels and the settings of rust/, reads the Rust files, the manifests and the settings files that git lists under the folder of that manifest, and prints the faults of both.",
+      "The command of the lint of Rust, which asks cargo for the manifest of the package or the workspace, runs Clippy on every target of it with the levels and the settings of rust/, reads the Rust files, the manifests and the settings files that git lists under the folder of that manifest and in .cargo/ of the folders above it, and prints the faults of both.",
     owns: ["scripts/lint-rust.test.ts"],
     waits: [
+      {
+        on: "the end of cargo locate-project",
+        bound: "none of time; cargo answers from the manifests on the disk",
+      },
       {
         on: "the end of cargo clippy",
         bound: "none of time; cargo ends when the crate is linted",
@@ -177,7 +181,12 @@ export const entries = [
         bound: "none of time; git answers from the local repository",
       },
     ],
-    stays: [],
+    stays: [
+      {
+        code: 'readFileSync(join(settings, "lints.json"), "utf8")',
+        kind: "S-1",
+      },
+    ],
     from: [],
   },
   {
@@ -386,10 +395,10 @@ export const entries = [
     path: "scripts/rust-text.ts",
     layer: "L",
     summary:
-      "Reads the text of a Rust file into tokens, and gives the lines where a comment starts and the lines of the forms that the lint of Rust refuses by the text: a lifetime with a name, async, macro_rules!, an attribute that lowers a level, an assertion outside test code and a closure with more than three parameters.",
+      "Reads the text of a Rust file into tokens, and gives the lines where a comment starts and the lines of the forms that the lint of Rust refuses by the text: a lifetime with a name, async, macro_rules!, an attribute that lowers a level, an assertion outside test code, a value dropped into an underscore and a closure with more than three parameters.",
     owns: ["scripts/rust-text.test.ts"],
     waits: [],
-    stays: [],
+    stays: [{ code: "endOfTheLevelFrom(code, from, [])", kind: "S-5" }],
     from: [],
   },
   {

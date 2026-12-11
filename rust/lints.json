@@ -76,10 +76,6 @@
     "level": "forbid"
   },
   {
-    "lint": "clippy::let_underscore_must_use",
-    "level": "forbid"
-  },
-  {
     "lint": "clippy::unused_result_ok",
     "level": "forbid"
   },

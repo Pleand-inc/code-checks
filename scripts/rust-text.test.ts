@@ -18,6 +18,7 @@ function formsOf(...lines: string[]) {
 
 const LIFETIME = "a lifetime with a name";
 const ASSERTION = "an assertion outside test code";
+const DROPPED = "a value dropped into an underscore";
 const CLOSURE = "a closure with more than three parameters";
 
 test("a comment: the line where a line comment, a block comment or a documentation comment starts, once a line", () => {
@@ -38,28 +39,36 @@ test("a comment: the line where a line comment, a block comment or a documentati
   );
 });
 
-test("a comment: a block comment inside a block comment ends at the outer end", () => {
+test("a comment: a block comment inside a block comment ends at the outer end, and the text after that end is read", () => {
+  const lines = [
+    "let product = left /* outer /* inner */ async fn hidden() {} */* right;",
+    "// after",
+    "async fn read() {}",
+  ];
   assert.deepEqual(
-    commentLinesOfRust(
-      text("/* outer /* inner */", "let hidden = 1; // still inside */", ""),
-    ),
-    [1],
+    {
+      comments: commentLinesOfRust(text(...lines)),
+      forms: formsOf(...lines),
+    },
+    { comments: [1, 2], forms: ["3 async"] },
   );
 });
 
-test("a comment: an attribute doc that gives a text, on an item and on a crate, and not one that gives none", () => {
+test("a comment: an attribute doc that gives a text, on an item, on a crate and inside cfg_attr, and not one that gives none or a key of another attribute", () => {
   assert.deepEqual(
     commentLinesOfRust(
       text(
         '#[doc = "Reads the price."]',
         "struct Price;",
         '#![doc = "The crate."]',
+        '#[cfg_attr(feature = "long", doc = "Reads it slowly.")]',
         "#[doc(hidden)]",
         "#[derive(Debug)]",
+        '#[serde(rename = "price", doc = "kept")]',
         "struct Hidden;",
       ),
     ),
-    [1, 3],
+    [1, 3, 4],
   );
 });
 
@@ -73,6 +82,8 @@ test("a comment: its characters inside a string, a byte string, a raw string or 
         '  // second";',
         'let bytes = b"//";',
         'let raw = r#"a " // b"#;',
+        'let raw_bytes = br#"a " // b"#;',
+        'let plain = r"//";',
         String.raw`let quote = '"'; let slashes = "//";`,
         String.raw`let escaped = '\''; let stars = "/*";`,
       ),
@@ -81,10 +92,23 @@ test("a comment: its characters inside a string, a byte string, a raw string or 
   );
 });
 
-test("a comment: a raw string without hashes ends at its first quote, whatever stands before it", () => {
+test("a comment: a raw string ends at its first quote with its hashes, whatever stands before it, and the text after it is read", () => {
   assert.deepEqual(
-    commentLinesOfRust(text(String.raw`let folder = r"C:\"; // the root`)),
-    [1],
+    commentLinesOfRust(
+      text(
+        String.raw`let folder = r"C:\"; // the root`,
+        'let bytes = br#"a " b"#;',
+        "// after",
+      ),
+    ),
+    [1, 3],
+  );
+});
+
+test("a comment: a raw string that never ends holds the rest of the text", () => {
+  assert.deepEqual(
+    commentLinesOfRust(text('let raw = r#"never closed', "// inside it")),
+    [],
   );
 });
 
@@ -97,7 +121,7 @@ test("a comment: a comment after a lifetime on its line", () => {
   );
 });
 
-test("a lifetime: each declaration of one with a name, on a type, a function, an impl, a trait and a bound", () => {
+test("a lifetime: each declaration of one with a name, on a type, a function, an impl, a trait and a bound, also after a name outside ASCII", () => {
   assert.deepEqual(
     formsOf(
       "struct Borrowed<'a> { text: &'a str }",
@@ -108,16 +132,17 @@ test("a lifetime: each declaration of one with a name, on a type, a function, an
       "impl<'a> Borrowed<'a> {}",
       "trait Reader<'a> {}",
       "fn each<F>(reader: F) where F: for<'a> Fn(&'a str) {}",
+      "struct Café<'a> { name: &'a str }",
       "struct Pair<",
       "    'a,",
       "    'b,",
       "> { left: &'a str, right: &'b str }",
     ),
-    [1, 2, 3, 4, 5, 6, 7, 8, 10, 11].map((line) => `${line} ${LIFETIME}`),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12].map((line) => `${line} ${LIFETIME}`),
   );
 });
 
-test("a lifetime: one without a declared name, the label of a loop and a comparison are not reported", () => {
+test("a lifetime: one without a declared name, the label of a loop, a comparison and the bound or the default of a type are not reported", () => {
   assert.deepEqual(
     formsOf(
       "struct Named { name: &'static str }",
@@ -127,20 +152,32 @@ test("a lifetime: one without a declared name, the label of a loop and a compari
       "fn smaller(left: u8, right: u8) -> bool { left < right }",
       "fn held(words: Words<'static>) {}",
       "impl Reader for Words<'static> {}",
+      "struct Held<T: 'static> { value: T }",
+      "struct Kept<T = Cow<'static, str>> { value: T }",
     ),
     [],
   );
 });
 
-test("a lifetime: one that bounds another, or stands inside a parameter of a parameter, is not a second declaration", () => {
+test("a lifetime: one that bounds another, after a colon or a plus, or stands inside a parameter of a parameter, is not a second declaration", () => {
   assert.deepEqual(
     formsOf(
       "struct Longer<'a, T: Reader<'a>> { text: &'a T }",
-      "",
-      "struct Outlives<'a: 'static> { text: &'a str }",
+      "struct Outlives<",
+      "    'a:",
+      "        'static,",
+      "    'b,",
+      "> { text: &'a str, more: &'b str }",
+      "struct Bounded<'a: 'static +",
+      "    'a,",
+      "    'b> { text: &'a str, more: &'b str }",
     ),
-    [`1 ${LIFETIME}`, `3 ${LIFETIME}`],
+    [1, 3, 5, 7, 9].map((line) => `${line} ${LIFETIME}`),
   );
+});
+
+test("a lifetime: a declaration that the text ends in", () => {
+  assert.deepEqual(formsOf("struct Borrowed<'a"), [`1 ${LIFETIME}`]);
 });
 
 test("async: the keyword before a function, a block and a closure, and not a raw identifier of that name", () => {
@@ -183,7 +220,7 @@ test("an attribute that lowers a level: allow and expect, on an item, on a crate
   );
 });
 
-test("an attribute that lowers a level: not the word inside another attribute, a word that starts like it, a call or a name", () => {
+test("an attribute that lowers a level: not the word inside another attribute, a word that starts like it, a call, a name or an index", () => {
   assert.deepEqual(
     formsOf(
       '#[should_panic(expected = "the end")]',
@@ -192,6 +229,7 @@ test("an attribute that lowers a level: not the word inside another attribute, a
       "#[cfg_attr(test, derive(Debug))]",
       'fn number(text: &str) -> u32 { text.parse().expect("a number") }',
       "#[derive(Debug)] struct Expectation { expect: u8, allow: u8 }",
+      "fn level(levels: &[u8]) -> u8 { levels[allow(1)] }",
     ),
     [],
   );
@@ -249,19 +287,112 @@ test("an assertion: test code ends at the first brace or semicolon outside brack
   );
 });
 
-test("a closure: four parameters, with or without their types, after a mark or a word that a value cannot end with", () => {
+test("an assertion: a mark of test code that starts with #! marks the file or the module that holds it, to its end", () => {
+  assert.deepEqual(
+    [
+      formsOf(
+        "#![cfg(test)]",
+        "use super::*;",
+        "fn helper() { assert_eq!(1, 1); }",
+      ),
+      formsOf(
+        "mod tests {",
+        "    #![cfg(test)]",
+        "    use super::*;",
+        "    fn helper() { assert_eq!(1, 1); }",
+        "}",
+        "fn after_the_module() { assert!(true); }",
+      ),
+    ],
+    [[], [`6 ${ASSERTION}`]],
+  );
+});
+
+test("an assertion: test code that never closes, or a mark of test code that nothing follows, reaches the end of the text", () => {
+  assert.deepEqual(
+    [
+      formsOf(
+        "#[cfg(test)]",
+        "mod tests {",
+        "    fn helper() { assert!(true); }",
+      ),
+      formsOf("fn check() { assert!(true); }", "#[test]"),
+    ],
+    [[], [`1 ${ASSERTION}`]],
+  );
+});
+
+test("a value dropped into an underscore: with let, with a type, and without let", () => {
+  assert.deepEqual(
+    formsOf(
+      "fn dropped() {",
+      '    let _ = fallible("1").ok();',
+      '    let _: Result<u8, Failure> = fallible("2");',
+      '    _ = fallible("3");',
+      "}",
+    ),
+    [2, 3, 4].map((line) => `${line} ${DROPPED}`),
+  );
+});
+
+test("a value dropped into an underscore: not an underscore inside a pattern, one that stands for a type, a name that starts with one or the arm of a match", () => {
+  assert.deepEqual(
+    formsOf(
+      "fn kept(pair: (u8, u8)) -> u8 {",
+      "    let (first, _) = pair;",
+      "    let total: _ = first;",
+      "    let _unused = total;",
+      "    match total { 0 => 1, _ => 0 }",
+      "}",
+    ),
+    [],
+  );
+});
+
+test("a closure: four parameters, with or without their types, after a mark, a comment or a word that a value cannot end with", () => {
   assert.deepEqual(
     formsOf(
       "fn sums() {",
       "    let typed = |a: u32, b: u32, c: u32, d: u32| a + b + c + d;",
       "    let bare = move |a, b, c, d| a + b + c + d;",
       "    each(|a, b, c, d| a + b + c + d);",
+      "    each(/* the sum */ |a, b, c, d| a + b + c + d);",
       "}",
       "fn made() -> impl Fn(u8, u8, u8, u8) -> u8 {",
       "    return |a, b, c, d| a + b + c + d;",
       "}",
     ),
-    [2, 3, 4, 7].map((line) => `${line} ${CLOSURE}`),
+    [2, 3, 4, 5, 8].map((line) => `${line} ${CLOSURE}`),
+  );
+});
+
+test("a closure: four parameters of which the first holds an arrow, angle brackets or a bar inside brackets", () => {
+  assert.deepEqual(
+    formsOf(
+      "fn sums() {",
+      "    let checked = |check: fn(u8) -> bool, b, c, d| check(b + c + d);",
+      "    let mapped = |pairs: Map<u8, u8>, b, c, d| pairs.len() + b + c + d;",
+      "    let either = |(Left(a) | Right(a)), b, c, d| a + b + c + d;",
+      "}",
+    ),
+    [2, 3, 4].map((line) => `${line} ${CLOSURE}`),
+  );
+});
+
+test("a closure: one at the start of the text, and one on the line after a closing brace", () => {
+  assert.deepEqual(
+    [
+      formsOf("|a, b, c, d| a + b + c + d"),
+      formsOf(
+        "fn made(ready: bool) -> impl Fn(u8, u8, u8, u8) -> u8 {",
+        "    if ready {",
+        '        println!("ready");',
+        "    }",
+        "    |a, b, c, d| a + b + c + d",
+        "}",
+      ),
+    ],
+    [[`1 ${CLOSURE}`], [`5 ${CLOSURE}`]],
   );
 });
 
@@ -280,29 +411,46 @@ test("a closure: three parameters, a pattern or a type that holds commas, a comm
   );
 });
 
-test("a closure: a bar after a value is an operator, and so are the two bars of an or", () => {
+test("a closure: a bar after a value is an operator, and so are the two bars of an or and the bar after an open range", () => {
   assert.deepEqual(
     formsOf(
       "fn flags() {",
       "    call(first(a) | b, c, d, e, f[0] | g, h, i, j, k? | l, m, n, o, Flags {} | p, q, r, s, t | u);",
       "    call(ready || waiting, c, d, e, f | g);",
       "    call(1 | b, c, d, e, 'x' | g, h, i, j, 2);",
+      "    if let (10.. | 0, 1, 2, 3, Some(_) | None) = (value, 1, 2, 3, other) {}",
       "}",
     ),
     [],
   );
 });
 
-test("a closure: a bar that opens no parameter list, such as the first bar of a pattern, does not hide a closure after it", () => {
+test("a closure: a bar whose list closes a bracket that it did not open, as the arrow of an arm does, opens no parameter list, on the line after a closing brace or as the first bar of a pattern, also when a later mark opens one, and does not hide a closure after it", () => {
   assert.deepEqual(
     formsOf(
+      "fn radius_of(shape: Shape) -> u8 {",
+      "    match shape {",
+      "        Shape::Circle { radius }",
+      "        | Shape::Round { radius } => radius,",
+      "        Shape::Square => 1,",
+      "        Shape::Line => 2,",
+      "        Shape::Dot | Shape::Point => 0,",
+      "    }",
+      "}",
       "fn kind(value: u8) -> u8 {",
       "    match value { | 1 => 1, 2 => 2, 3 => 3, 4 => 4, _ => 0 }",
       "}",
+      "fn is_small(value: u8, limit: u8) -> bool {",
+      "    match value { | 1 => value < limit, 2 => value < limit, 3 => value < limit, 4 | 5 => true, _ => false }",
+      "}",
       "fn sums() { each(|a, b, c, d| a + b + c + d); }",
     ),
-    [`4 ${CLOSURE}`],
+    [`16 ${CLOSURE}`],
   );
+});
+
+test("a closure: a parameter list that the text ends in is no closure", () => {
+  assert.deepEqual(formsOf("fn sums() { each(|a, b, c, d"), []);
 });
 
 test("the characters of a form inside a string or a raw string are no form", () => {
@@ -314,6 +462,7 @@ test("the characters of a form inside a string or a raw string are no form", () 
       'let four = "#[expect(unused)]";',
       'let five = "assert!(ready)";',
       'let six = "|a, b, c, d| a";',
+      'let seven = "let _ = dropped();";',
     ),
     [],
   );
