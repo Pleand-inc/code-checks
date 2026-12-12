@@ -13,12 +13,13 @@ const positionInAFile = z.object({ line: z.number(), column: z.number() });
 const reportOfStryker = z.object({
   files: z.record(
     z.string(),
-    z.object({
+    z.looseObject({
       source: z.string(),
       mutants: z.array(
-        z.object({
+        z.looseObject({
           id: z.string(),
           mutatorName: z.string(),
+          replacement: z.string().optional(),
           status: z.enum(statuses),
           location: z.object({ start: positionInAFile, end: positionInAFile }),
         }),
@@ -70,9 +71,22 @@ export function keepTheReportOfTheRunsIn(
 
 export function filesOfTheReport(root: string, report: ReportOfStryker) {
   return Object.entries(report.files).map(([name, file]) => ({
+    name,
     path: isAbsolute(name) ? relative(root, name) : name,
     file,
   }));
+}
+
+export type FileOfARun = ReturnType<typeof filesOfTheReport>[number];
+
+export function reportWithTheFiles(
+  report: z.infer<typeof reportOfARun>,
+  files: FileOfARun[],
+) {
+  return {
+    ...report,
+    files: Object.fromEntries(files.map(({ name, file }) => [name, file])),
+  };
 }
 
 function survivorsOf(file: FileOfAReport) {
@@ -85,7 +99,10 @@ export function holdsASurvivor(report: ReportOfStryker) {
   );
 }
 
-function rangeOf(path: string, { start, end }: MutantOfAReport["location"]) {
+export function rangeOf(
+  path: string,
+  { start, end }: MutantOfAReport["location"],
+) {
   return `${path}:${start.line}:${start.column - 1}-${end.line}:${end.column - 1}`;
 }
 

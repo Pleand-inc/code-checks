@@ -528,3 +528,219 @@ test("a part without a record named with a range reaches StrykerJS as its whole 
   assert.equal(check.status, 0, check.stderr);
   assert.equal(mutatedNamesOf(check), "scripts/a.ts");
 });
+
+function mutantAt(column: number, status: MutantOfAReport["status"]) {
+  return {
+    id: `${status} at ${column}`,
+    mutatorName: "StringLiteral",
+    replacement: '""',
+    status,
+    location: {
+      start: { line: 1, column },
+      end: { line: 1, column: column + 2 },
+    },
+  };
+}
+
+function reportOf(path: string, mutants: ReturnType<typeof mutantAt>[]) {
+  return reportWith({ [path]: { source: SOURCE_OF_A, mutants } });
+}
+
+function repositoryWithTheReportsOfA(reports: ReturnType<typeof mutantAt>[][]) {
+  return repositoryOfTheCheck({
+    [REPORTS_OF_THE_RUNS]: JSON.stringify(
+      reports.map((mutants) => reportOf("scripts/a.ts", mutants)),
+    ),
+  });
+}
+
+function statusesOfTheReportIn(root: string) {
+  return Object.values(reportIn(root).files).map(({ mutants }) =>
+    mutants.map(({ status }) => status),
+  );
+}
+
+const RUN_ALONE_OF_A = [
+  "--concurrency",
+  "1",
+  "--commandRunner.command",
+  COMMAND_OF_A,
+];
+
+test("a run that left a mutant out of time is followed by one run of that mutant alone, named by its place before that run and counted after it: on the range of its location and of no other mutant, with one test process at a time and the tests of its part, and by no further run when the mutant runs out of time again", () => {
+  const root = repositoryWithTheReportsOfA([
+    [mutantAt(1, "Timeout"), mutantAt(8, "Killed")],
+  ]);
+  const check = checkIn(root, ["--mutate", "scripts/a.ts"]);
+  assert.equal(check.status, 0, check.stderr);
+  assert.ok(
+    check.stdout.includes(
+      "what StrykerJS prints\nThe mutants that ran out of time, 1, run again one at a time:\nscripts/a.ts:1:1 StringLiteral\nwhat StrykerJS prints\nkilled: 1\n",
+    ),
+    check.stdout,
+  );
+  assert.deepEqual(check.argumentsOfEachRun(), [
+    [
+      "run",
+      "--mutate",
+      "scripts/a.ts",
+      "--commandRunner.command",
+      COMMAND_OF_A,
+    ],
+    ["run", "--mutate", "scripts/a.ts:1:0-1:2", ...RUN_ALONE_OF_A],
+  ]);
+});
+
+test("two mutants that ran out of time are named each on a line of its own before they run alone", () => {
+  const root = repositoryWithTheReportsOfA([
+    [mutantAt(1, "Timeout"), mutantAt(8, "Timeout")],
+  ]);
+  const check = checkIn(root, ["--mutate", "scripts/a.ts"]);
+  assert.ok(
+    check.stdout.includes(
+      "The mutants that ran out of time, 2, run again one at a time:\nscripts/a.ts:1:1 StringLiteral\nscripts/a.ts:1:8 StringLiteral\nwhat StrykerJS prints\n",
+    ),
+    check.stdout,
+  );
+});
+
+test("a run whose mutants were killed or survived is followed by no run alone", () => {
+  const root = repositoryWithTheReportsOfA([
+    [mutantAt(1, "Killed"), mutantAt(8, "Survived")],
+  ]);
+  const check = checkIn(root, ["--mutate", "scripts/a.ts"]);
+  assert.equal(check.status, 0, check.stderr);
+  assert.equal(check.argumentsOfEachRun().length, 1);
+});
+
+for (const count of [
+  ["--concurrency", "3"],
+  ["--concurrency=3"],
+  ["-c", "3"],
+]) {
+  test(`the run alone of a check that was given ${count.join(" ")} and another option of StrykerJS gets both, and one test process at a time after them`, () => {
+    const root = repositoryWithTheReportsOfA([[mutantAt(1, "Timeout")]]);
+    const options = [...count, "--timeoutMS", "60000"];
+    const check = checkIn(root, ["--mutate", "scripts/a.ts", ...options]);
+    assert.deepEqual(check.argumentsOfEachRun(), [
+      [
+        "run",
+        "--mutate",
+        "scripts/a.ts",
+        ...options,
+        "--commandRunner.command",
+        COMMAND_OF_A,
+      ],
+      [
+        "run",
+        "--mutate",
+        "scripts/a.ts:1:0-1:2",
+        ...options,
+        ...RUN_ALONE_OF_A,
+      ],
+    ]);
+  });
+}
+
+test("a first run that ends otherwise than with 0 is followed by no run alone, though the report of an earlier check holds a mutant that ran out of time", () => {
+  const root = repositoryOfTheCheck();
+  reportOfSurvivorsIn(root, ["Timeout"]);
+  const check = checkIn(root, ["--mutate", "scripts/a.ts"], "3");
+  assert.equal(check.status, 3);
+  assert.equal(check.argumentsOfEachRun().length, 1);
+});
+
+test("the mutants of two parts with different owners that ran out of time are run alone each after the run of its part, with the tests that own it, and the report of the check holds the status that each had alone", () => {
+  const root = repositoryOfTheCheck({
+    ...TWO_PARTS_WITH_TWO_OWNERS,
+    [REPORTS_OF_THE_RUNS]: JSON.stringify([
+      reportOf("scripts/a.ts", [mutantAt(1, "Timeout")]),
+      reportOf("scripts/a.ts", [mutantAt(1, "Killed")]),
+      reportOf("scripts/b.ts", [mutantAt(8, "Timeout")]),
+      reportOf("scripts/b.ts", [mutantAt(8, "Survived")]),
+    ]),
+  });
+  const check = checkIn(root, ["--mutate", "scripts/a.ts,scripts/b.ts"]);
+  assert.equal(check.status, 0, check.stderr);
+  const testsOfA = commandOfTheTests('"scripts/a.test.ts" "scripts/b.test.ts"');
+  const testsOfB = commandOfTheTests('"scripts/b.test.ts"');
+  assert.deepEqual(
+    check.argumentsOfEachRun().map((words) => [words[2], words.at(-1)]),
+    [
+      ["scripts/a.ts", testsOfA],
+      ["scripts/a.ts:1:0-1:2", testsOfA],
+      ["scripts/b.ts", testsOfB],
+      ["scripts/b.ts:1:7-1:9", testsOfB],
+    ],
+  );
+  assert.deepEqual(statusesOfTheReportIn(root), [["Killed"], ["Survived"]]);
+});
+
+test("--survivors runs alone a mutant that ran out of time again, on its range in the place of --survivors", () => {
+  const root = repositoryOfTheCheck();
+  reportOfSurvivorsIn(root, ["Timeout"]);
+  const check = checkIn(root, ["--survivors"]);
+  assert.equal(check.status, 0, check.stderr);
+  assert.deepEqual(check.argumentsOfEachRun()[1], [
+    "run",
+    "--mutate",
+    "scripts/a.ts:1:13-1:19",
+    ...RUN_ALONE_OF_A,
+  ]);
+});
+
+test("three mutants that ran out of time and that the run alone reports as killed, as survived and as out of time count as killed, as needing an act and as needing a check, a survivor outside their ranges stays one, the report of the check holds those statuses, and a record is kept", () => {
+  const root = repositoryWithTheReportsOfA([
+    [
+      mutantAt(1, "Timeout"),
+      mutantAt(8, "Timeout"),
+      mutantAt(14, "Timeout"),
+      mutantAt(18, "Survived"),
+    ],
+    [mutantAt(14, "Timeout"), mutantAt(8, "Survived"), mutantAt(1, "Killed")],
+  ]);
+  const check = checkIn(root, ["--mutate", "scripts/a.ts"]);
+  assert.equal(check.status, 0, check.stderr);
+  assert.match(
+    check.stdout,
+    /\nkilled: 1\nneeds a check: 1\nstays as a known kind: 0\nneeds an act: 2\n/,
+  );
+  assert.deepEqual(statusesOfTheReportIn(root), [
+    ["Killed", "Survived", "Timeout", "Survived"],
+  ]);
+  assert.notEqual(recordIn(root, "scripts/a.ts"), undefined);
+});
+
+for (const [what, alone, statusesOfStryker, status, reason] of [
+  ["that StrykerJS ends with 1", mutantAt(8, "Killed"), "0,1", 1, ""],
+  [
+    "that reports neither of the two mutants that ran out of time, which are named each on a line,",
+    mutantAt(18, "Killed"),
+    "0",
+    2,
+    "the run alone gave no status to:\nscripts/a.ts:1:8 StringLiteral\nscripts/a.ts:1:14 StringLiteral\nno record of the run was kept\n",
+  ],
+] as const) {
+  test(`a run alone ${what} ends the check with the status ${status}, without counts and without a record, and leaves the report of the first run`, () => {
+    const root = repositoryWithTheReportsOfA([
+      [
+        mutantAt(1, "Survived"),
+        mutantAt(8, "Timeout"),
+        mutantAt(14, "Timeout"),
+      ],
+      [alone],
+    ]);
+    const check = checkIn(
+      root,
+      ["--mutate", "scripts/a.ts"],
+      statusesOfStryker,
+    );
+    assert.equal(check.status, status);
+    assert.equal(check.stderr, reason);
+    assert.doesNotMatch(check.stdout, /^killed: /m);
+    assert.equal(recordIn(root, "scripts/a.ts"), undefined);
+    assert.deepEqual(statusesOfTheReportIn(root), [
+      ["Survived", "Timeout", "Timeout"],
+    ]);
+  });
+}

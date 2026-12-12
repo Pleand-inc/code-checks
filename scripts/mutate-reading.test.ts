@@ -54,6 +54,7 @@ interface MutantOfTheCase {
   status: MutantOfAReport["status"];
   mutatorName: Kind["mutators"][number];
   code: string;
+  replacement?: string;
 }
 
 function repositoryOfAPart(entry: Partial<Entry>) {
@@ -70,10 +71,11 @@ function reportOfIn(root: string, source: string, mutants: unknown[]) {
 }
 
 function mutantsOfTheCase(source: string, mutants: MutantOfTheCase[]) {
-  return mutants.map(({ status, mutatorName, code }, index) => ({
+  return mutants.map(({ status, mutatorName, code, replacement }, index) => ({
     id: String(index + 1),
     status,
     mutatorName,
+    replacement,
     location: placeIn(source, code),
   }));
 }
@@ -180,9 +182,109 @@ test("a mutant that needs a check is listed with each wait of its part", () => {
   );
   assert.ok(
     linesOfTheOutcomes([{ entry, rows, reading }]).includes(
-      `${placeOf(TIMED_OUT)}; waits: the end of a command, bounded by a minute; a signal, bounded by a second`,
+      `${placeOf(TIMED_OUT)}, again when it ran alone; waits: the end of a command, bounded by a minute; a signal, bounded by a second`,
     ),
   );
+});
+
+const BLOCK_OF_THE_FUNCTION = SOURCE.slice(
+  SOURCE.indexOf("{\n"),
+  SOURCE.indexOf("}\n") + 1,
+);
+
+for (const [what, source, code, lines] of [
+  [
+    "within the first line of the source",
+    SOURCE,
+    '"node:fs"',
+    [
+      '- import { readFileSync } from "node:fs";',
+      "+ import { readFileSync } from R;",
+    ],
+  ],
+  [
+    "within a later line",
+    SOURCE,
+    '!("x" in process.env)',
+    [
+      '-   if (!("x" in process.env)) return undefined;',
+      "+   if (R) return undefined;",
+    ],
+  ],
+  [
+    "over several lines",
+    SOURCE,
+    BLOCK_OF_THE_FUNCTION,
+    [
+      "- export function textOf(file: string) {",
+      '-   if (!("x" in process.env)) return undefined;',
+      '-   return readFileSync(file, "utf8");',
+      "- }",
+      "+ export function textOf(file: string) R",
+    ],
+  ],
+  [
+    "in a last line that has no end",
+    "const a = 1;\nconst b = a",
+    "= a",
+    ["- const b = a", "+ const b R"],
+  ],
+] as const) {
+  test(`a mutant whose location stands ${what} has the lines of its location as the source holds them, each after "- ", and as its replacement makes them, each after "+ "`, () => {
+    const [row] = rowsOf(
+      entryWith([], []),
+      {
+        source,
+        mutants: mutantsOfTheCase(source, [
+          { ...TIMED_OUT, code, replacement: "R" },
+        ]),
+      },
+      KINDS_OF_TWO_MUTATORS,
+    );
+    assert.deepEqual(row?.lines, lines);
+  });
+}
+
+test('a replacement of two lines gives two lines after "+ "', () => {
+  const [row] = rowsOfTheCase(entryWith([], []), [
+    { ...TIMED_OUT, replacement: "{\n}" },
+  ]);
+  assert.deepEqual(row?.lines, [
+    '-   if (!("x" in process.env)) return undefined;',
+    '+   if (!("x" in process.env)) {',
+    "+ }",
+  ]);
+});
+
+test("a mutant that needs a check is listed with its lines under its place, one without a replacement and one that needs an act without lines, and only the one that ran out of time as out of time again alone", () => {
+  const entry = entryWith([], []);
+  const notRun = {
+    ...KILLED,
+    status: "RuntimeError",
+  } satisfies MutantOfTheCase;
+  const rows = rowsOfTheCase(entry, [
+    { ...TIMED_OUT, replacement: "{}" },
+    notRun,
+    { ...SURVIVOR_ELSEWHERE, replacement: "R" },
+  ]);
+  const reading = readingOf(
+    rows.map(({ fact }) => fact),
+    [],
+    false,
+  );
+  assert.deepEqual(linesOfTheOutcomes([{ entry, rows, reading }]), [
+    "killed: 0",
+    "needs a check: 2",
+    "stays as a known kind: 0",
+    "needs an act: 1",
+    "The mutants that need a check:",
+    `${placeOf(TIMED_OUT)}, again when it ran alone; waits: none`,
+    '-   if (!("x" in process.env)) return undefined;',
+    '+   if (!("x" in process.env)) {}',
+    `${placeOf(notRun)}; waits: none`,
+    "The mutants that need an act:",
+    placeOf(SURVIVOR_ELSEWHERE),
+  ]);
 });
 
 test("a run with 10 mutants killed, 1 that ran out of time, 2 survivors of a known kind and 1 other survivor prints the counts 10, 1, 2 and 1, and lists the one that ran out of time and the other survivor with their places", () => {
@@ -196,7 +298,7 @@ test("a run with 10 mutants killed, 1 that ran out of time, 2 survivors of a kno
   assert.equal(check.status, 0, check.stderr);
   assert.equal(
     linesAfterStryker(check.stdout),
-    `${countsOf([10, 1, 2, 1])}The mutants that need a check:\n${placeOf(TIMED_OUT)}; waits: the end of a command, bounded by a minute\nThe mutants that need an act:\n${placeOf(SURVIVOR_ELSEWHERE)}\n${RUN_OF_THE_SURVIVORS}\n`,
+    `The mutants that ran out of time, 1, run again one at a time:\n${placeOf(TIMED_OUT).replace(" Timeout", "")}\nwhat StrykerJS prints\n${countsOf([10, 1, 2, 1])}The mutants that need a check:\n${placeOf(TIMED_OUT)}, again when it ran alone; waits: the end of a command, bounded by a minute\nThe mutants that need an act:\n${placeOf(SURVIVOR_ELSEWHERE)}\n${RUN_OF_THE_SURVIVORS}\n`,
   );
 });
 

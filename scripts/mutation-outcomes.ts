@@ -18,6 +18,7 @@ interface Span {
 
 interface Row {
   mutant: MutantOfAReport;
+  lines: string[];
   fact: Mutant;
 }
 
@@ -82,12 +83,37 @@ function factOf(
   } satisfies Mutant;
 }
 
+function endOfTheLineAt(source: string, offset: number) {
+  const end = source.indexOf("\n", offset);
+  return end === -1 ? source.length : end;
+}
+
+function linesOfAMutant(source: string, span: Span, replacement: string) {
+  const first = source.lastIndexOf("\n", span.start - 1) + 1;
+  const last = endOfTheLineAt(source, span.end);
+  const mutated =
+    source.slice(first, span.start) +
+    replacement +
+    source.slice(span.end, last);
+  return [
+    ...source
+      .slice(first, last)
+      .split("\n")
+      .map((line) => `- ${line}`),
+    ...mutated.split("\n").map((line) => `+ ${line}`),
+  ];
+}
+
 export function rowsOf(entry: Entry, file: FileOfAReport, kinds: Kind[]) {
   const placedStays = placedStaysIn(file.source, entry.stays);
   return file.mutants.map((mutant) => {
     const span = spanOfAMutant(file.source, mutant.location);
     return {
       mutant,
+      lines:
+        mutant.replacement === undefined
+          ? []
+          : linesOfAMutant(file.source, span, mutant.replacement),
       fact: factOf(
         mutant,
         placedStays
@@ -113,12 +139,25 @@ function waitsOf(entry: Entry) {
     .join("; ");
 }
 
+function rowsOfTheCount(rows: Row[], count: (typeof counts)[number]) {
+  return rows.filter(({ fact }) => readingOfAMutant(fact).count === count);
+}
+
 function placesOf(outcomes: Outcome[], count: (typeof counts)[number]) {
   return outcomes.flatMap(({ entry, rows }) =>
-    rows
-      .filter(({ fact }) => readingOfAMutant(fact).count === count)
-      .map(({ mutant }) => placeOf(entry, mutant)),
+    rowsOfTheCount(rows, count).map(({ mutant }) => placeOf(entry, mutant)),
   );
+}
+
+function endAloneOf(mutant: MutantOfAReport) {
+  return mutant.status === "Timeout" ? ", again when it ran alone" : "";
+}
+
+function linesOfTheChecks({ entry, rows }: Outcome) {
+  return rowsOfTheCount(rows, "needs a check").flatMap(({ mutant, lines }) => [
+    `${placeOf(entry, mutant)}${endAloneOf(mutant)}; waits: ${waitsOf(entry)}`,
+    ...lines,
+  ]);
 }
 
 function section(heading: string, lines: string[]) {
@@ -134,11 +173,7 @@ export function linesOfTheOutcomes(outcomes: Outcome[]) {
     ),
     ...section(
       "The mutants that need a check:",
-      outcomes.flatMap((outcome) =>
-        placesOf([outcome], "needs a check").map(
-          (place) => `${place}; waits: ${waitsOf(outcome.entry)}`,
-        ),
-      ),
+      outcomes.flatMap((outcome) => linesOfTheChecks(outcome)),
     ),
     ...section(
       "The mutants that need an act:",
