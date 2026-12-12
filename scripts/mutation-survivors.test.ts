@@ -5,11 +5,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import {
+  filesOfTheReport,
   holdsASurvivor,
   keepTheReportOfTheRunsIn,
   PATH_OF_THE_REPORT,
   reportIn,
   reportOfARunIn,
+  reportWithTheFiles,
   survivorsIn,
 } from "code-checks/scripts/mutation-survivors";
 import { writeFilesIn } from "code-checks/scripts/repository-of-a-test";
@@ -165,5 +167,39 @@ test("the report of three runs holds the files of every run, a file of a later r
       files: { "scripts/a.ts": 1, "scripts/b.ts": 2, "scripts/c.ts": 3 },
       schemaVersion: "3",
     }),
+  );
+});
+
+test("a file and a mutant of a report are read with the replacement of the mutant and with what else the report holds of them, under the name that the report gives the file and its path from the folder", () => {
+  const root = folderWith({});
+  const file = {
+    language: "typescript",
+    source: SOURCE_OF_A,
+    mutants: [{ ...mutantWith("Timeout", 1), replacement: '""', duration: 3 }],
+  };
+  writeFilesIn(root, {
+    [PATH_OF_THE_REPORT]: reportWith({ [join(root, "scripts/a.ts")]: file }),
+  });
+  assert.deepEqual(filesOfTheReport(root, reportIn(root)), [
+    { name: join(root, "scripts/a.ts"), path: "scripts/a.ts", file },
+  ]);
+});
+
+test("a report with the files of a run holds each file under its name, and the other fields of the report as they were", () => {
+  const root = folderWith({
+    [PATH_OF_THE_REPORT]: reportWith({
+      "/a-folder/scripts/a.ts": { source: SOURCE_OF_A, mutants: [] },
+    }),
+  });
+  const judged = { source: SOURCE_OF_B, mutants: [] };
+  assert.deepEqual(
+    reportWithTheFiles(reportOfARunIn(root), [
+      { name: "/a-folder/scripts/a.ts", path: "scripts/a.ts", file: judged },
+    ]),
+    {
+      schemaVersion: "1",
+      thresholds: {},
+      files: { "/a-folder/scripts/a.ts": judged },
+    },
   );
 });

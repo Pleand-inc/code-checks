@@ -190,6 +190,16 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/mutants-alone.ts",
+    layer: "L",
+    summary:
+      "Gives the places and the ranges of the mutants of a run that ran out of time, and gives each of them the status of the same mutant in the run that ran them alone.",
+    owns: ["scripts/mutants-alone.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/mutate-arguments.ts",
     layer: "L",
     summary:
@@ -203,7 +213,7 @@ export const entries = [
     path: "scripts/mutate.ts",
     layer: "E",
     summary:
-      "The command mutate, which plans the parts to run from the list of parts and their records, runs StrykerJS once for each set of owners on the parts that it owns, reads each report into four counts, keeps a record of each part that ran, and joins the reports of the runs.",
+      "The command mutate, which plans the parts to run from the list of parts and their records, runs StrykerJS once for each set of owners on the parts that it owns, runs the mutants that ran out of time again one at a time, reads each report into four counts, keeps a record of each part that ran, and joins the reports of the runs.",
     owns: [
       "scripts/mutate.test.ts",
       "scripts/mutate-records.test.ts",
@@ -260,7 +270,7 @@ export const entries = [
     path: "scripts/mutation-outcomes.ts",
     layer: "L",
     summary:
-      "Matches each mutant of a report to the mutant that stays at its place, and writes the four counts of a run and the mutants that need a check or an act.",
+      "Matches each mutant of a report to the mutant that stays at its place, and writes the four counts of a run and the mutants that need a check, each with the lines that it changes, or an act.",
     owns: ["scripts/mutate-reading.test.ts"],
     waits: [],
     stays: [],
@@ -341,7 +351,7 @@ export const entries = [
     path: "scripts/mutation-survivors.ts",
     layer: "L",
     summary:
-      "Reads the report of StrykerJS, gives the places of its mutants that survived, had no test or ran out of time, and joins the reports of several runs into one.",
+      "Reads the report of StrykerJS, gives the places of its mutants that survived, had no test or ran out of time, puts the files of a run back into its report, and joins the reports of several runs into one.",
     owns: ["scripts/mutation-survivors.test.ts"],
     waits: [],
     stays: [
