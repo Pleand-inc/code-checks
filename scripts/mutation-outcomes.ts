@@ -149,8 +149,23 @@ function placesOf(outcomes: Outcome[], count: (typeof counts)[number]) {
   );
 }
 
+const RUN_THAT_ANSWERS_A_MUTANT_OUT_OF_TIME =
+  "A mutant that ran out of time again alone counts as killed only when it makes the code run without end. A reading of the code does not show that: run the mutant in a copy of its file, on a short input and with a time limit, and name that run in the design.";
+
+function ranOutOfTime(mutant: MutantOfAReport) {
+  return mutant.status === "Timeout";
+}
+
 function endAloneOf(mutant: MutantOfAReport) {
-  return mutant.status === "Timeout" ? ", again when it ran alone" : "";
+  return ranOutOfTime(mutant) ? ", again when it ran alone" : "";
+}
+
+function runThatAnswersTheMutantsOutOfTime(outcomes: Outcome[]) {
+  return outcomes.some(({ rows }) =>
+    rows.some(({ mutant }) => ranOutOfTime(mutant)),
+  )
+    ? [RUN_THAT_ANSWERS_A_MUTANT_OUT_OF_TIME]
+    : [];
 }
 
 function linesOfTheChecks({ entry, rows }: Outcome) {
@@ -171,10 +186,10 @@ export function linesOfTheOutcomes(outcomes: Outcome[]) {
       (count) =>
         `${count}: ${countsOfTheParts.reduce((sum, ofAPart) => sum + (ofAPart.get(count) ?? 0), 0)}`,
     ),
-    ...section(
-      "The mutants that need a check:",
-      outcomes.flatMap((outcome) => linesOfTheChecks(outcome)),
-    ),
+    ...section("The mutants that need a check:", [
+      ...runThatAnswersTheMutantsOutOfTime(outcomes),
+      ...outcomes.flatMap((outcome) => linesOfTheChecks(outcome)),
+    ]),
     ...section(
       "The mutants that need an act:",
       placesOf(outcomes, "needs an act"),

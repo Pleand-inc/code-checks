@@ -50,6 +50,9 @@ const KINDS_OF_TWO_MUTATORS = [
 
 const RUN_OF_THE_SURVIVORS = "pnpm run mutate --survivors";
 
+const RUN_THAT_ANSWERS_A_MUTANT_OUT_OF_TIME =
+  "A mutant that ran out of time again alone counts as killed only when it makes the code run without end. A reading of the code does not show that: run the mutant in a copy of its file, on a short input and with a time limit, and name that run in the design.";
+
 interface MutantOfTheCase {
   status: MutantOfAReport["status"];
   mutatorName: Kind["mutators"][number];
@@ -278,12 +281,81 @@ test("a mutant that needs a check is listed with its lines under its place, one 
     "stays as a known kind: 0",
     "needs an act: 1",
     "The mutants that need a check:",
+    RUN_THAT_ANSWERS_A_MUTANT_OUT_OF_TIME,
     `${placeOf(TIMED_OUT)}, again when it ran alone; waits: none`,
     '-   if (!("x" in process.env)) return undefined;',
     '+   if (!("x" in process.env)) {}',
     `${placeOf(notRun)}; waits: none`,
     "The mutants that need an act:",
     placeOf(SURVIVOR_ELSEWHERE),
+  ]);
+});
+
+function outcomeOf(mutants: MutantOfTheCase[]) {
+  const entry = entryWith([], []);
+  const rows = rowsOfTheCase(entry, mutants);
+  const reading = readingOf(
+    rows.map(({ fact }) => fact),
+    [],
+    false,
+  );
+  return { entry, rows, reading };
+}
+
+const NOT_RUN = {
+  ...KILLED,
+  status: "RuntimeError",
+} satisfies MutantOfTheCase;
+
+test("a list whose one mutant ran out of time holds the run that answers it right under its heading, and the place of the mutant right under that line", () => {
+  assert.deepEqual(linesOfTheOutcomes([outcomeOf([TIMED_OUT])]), [
+    "killed: 0",
+    "needs a check: 1",
+    "stays as a known kind: 0",
+    "needs an act: 0",
+    "The mutants that need a check:",
+    RUN_THAT_ANSWERS_A_MUTANT_OUT_OF_TIME,
+    `${placeOf(TIMED_OUT)}, again when it ran alone; waits: none`,
+  ]);
+});
+
+test("a list of two parts, the first with a mutant that did not run and the second with two that ran out of time, holds the run that answers them once, right under its heading", () => {
+  const secondOutOfTime = {
+    ...TIMED_OUT,
+    code: '"utf8"',
+  } satisfies MutantOfTheCase;
+  assert.deepEqual(
+    linesOfTheOutcomes([
+      outcomeOf([NOT_RUN]),
+      outcomeOf([TIMED_OUT, secondOutOfTime]),
+    ]),
+    [
+      "killed: 0",
+      "needs a check: 3",
+      "stays as a known kind: 0",
+      "needs an act: 0",
+      "The mutants that need a check:",
+      RUN_THAT_ANSWERS_A_MUTANT_OUT_OF_TIME,
+      `${placeOf(NOT_RUN)}; waits: none`,
+      `${placeOf(TIMED_OUT)}, again when it ran alone; waits: none`,
+      `${placeOf(secondOutOfTime)}, again when it ran alone; waits: none`,
+    ],
+  );
+});
+
+test("a list of a mutant that ended with RuntimeError and one that ended with CompileError holds the place of the first right under its heading, and no run that answers a mutant out of time", () => {
+  const notCompiled = {
+    ...TIMED_OUT,
+    status: "CompileError",
+  } satisfies MutantOfTheCase;
+  assert.deepEqual(linesOfTheOutcomes([outcomeOf([NOT_RUN, notCompiled])]), [
+    "killed: 0",
+    "needs a check: 2",
+    "stays as a known kind: 0",
+    "needs an act: 0",
+    "The mutants that need a check:",
+    `${placeOf(NOT_RUN)}; waits: none`,
+    `${placeOf(notCompiled)}; waits: none`,
   ]);
 });
 
@@ -298,7 +370,7 @@ test("a run with 10 mutants killed, 1 that ran out of time, 2 survivors of a kno
   assert.equal(check.status, 0, check.stderr);
   assert.equal(
     linesAfterStryker(check.stdout),
-    `The mutants that ran out of time, 1, run again one at a time:\n${placeOf(TIMED_OUT).replace(" Timeout", "")}\nwhat StrykerJS prints\n${countsOf([10, 1, 2, 1])}The mutants that need a check:\n${placeOf(TIMED_OUT)}, again when it ran alone; waits: the end of a command, bounded by a minute\nThe mutants that need an act:\n${placeOf(SURVIVOR_ELSEWHERE)}\n${RUN_OF_THE_SURVIVORS}\n`,
+    `The mutants that ran out of time, 1, run again one at a time:\n${placeOf(TIMED_OUT).replace(" Timeout", "")}\nwhat StrykerJS prints\n${countsOf([10, 1, 2, 1])}The mutants that need a check:\n${RUN_THAT_ANSWERS_A_MUTANT_OUT_OF_TIME}\n${placeOf(TIMED_OUT)}, again when it ran alone; waits: the end of a command, bounded by a minute\nThe mutants that need an act:\n${placeOf(SURVIVOR_ELSEWHERE)}\n${RUN_OF_THE_SURVIVORS}\n`,
   );
 });
 
