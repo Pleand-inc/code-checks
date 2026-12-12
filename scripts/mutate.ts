@@ -7,6 +7,11 @@ import type { Entry, Kind } from "code-checks/parts/forms";
 import { entryOf, listIn } from "code-checks/parts/read";
 import { narrowedNamesIn } from "code-checks/scripts/lines-of-the-branch";
 import {
+  filesAfterTheRunAlone,
+  placesOutOfTimeIn,
+  rangesOutOfTimeIn,
+} from "code-checks/scripts/mutants-alone";
+import {
   argumentsWithTheNames,
   commandOf,
   fileOfAName,
@@ -42,8 +47,10 @@ import {
   keepTheReportOfTheRunsIn,
   reportIn,
   reportOfARunIn,
+  reportWithTheFiles,
   survivorsIn,
 } from "code-checks/scripts/mutation-survivors";
+import type { FileOfARun } from "code-checks/scripts/mutation-survivors";
 import { linesOfTheParts } from "code-checks/scripts/parts-of-the-check";
 import {
   filesOfPatterns,
@@ -77,6 +84,11 @@ interface RunOfStryker {
   tests: string[];
   names: string[];
   command: string;
+}
+
+interface ReportsOfARun {
+  files: FileOfARun[];
+  kept: ReturnType<typeof reportOfARunIn>;
 }
 
 function namesOfTheSurvivors(callerArguments: string[]) {
@@ -203,9 +215,8 @@ function runsOfStryker(running: PartThatTheCheckRuns[]) {
 function outcomesOf(
   group: PartThatTheCheckRuns[],
   kinds: Kind[],
-  report: ReturnType<typeof reportIn>,
+  files: FileOfARun[],
 ) {
-  const files = filesOfTheReport(root, report);
   return group.map(({ part, planned }) => {
     const file = files.find(({ path }) => path === planned.path)?.file ?? {
       source: "",
@@ -224,8 +235,12 @@ function outcomesOf(
   });
 }
 
-function readTheRun(group: PartThatTheCheckRuns[], kinds: Kind[]) {
-  const outcomes = outcomesOf(group, kinds, reportIn(root));
+function readTheRun(
+  group: PartThatTheCheckRuns[],
+  kinds: Kind[],
+  files: FileOfARun[],
+) {
+  const outcomes = outcomesOf(group, kinds, files);
   const broken = outcomes.flatMap(({ entry, reading, rows }) => {
     const principle = principleThatTheReadingBreaks(
       reading,
@@ -259,16 +274,11 @@ function messageOf(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-function statusOfStryker(callerArguments: string[], run: RunOfStryker) {
+function statusOfStryker(wordsOfTheRun: string[]) {
   return new Promise<number>((resolve, reject) => {
     const stryker = spawn(
       join(codeChecks, "node_modules", ".bin", "stryker"),
-      [
-        "run",
-        ...argumentsWithTheNames(callerArguments, run.names),
-        "--commandRunner.command",
-        run.command,
-      ],
+      ["run", ...wordsOfTheRun],
       { stdio: "inherit" },
     );
     const passOn = (signal: NodeJS.Signals) => {
@@ -297,6 +307,60 @@ function lineOfTheTests({ group, tests }: RunOfStryker) {
   return `The tests of ${paths}, ${tests.length}:\n${tests.join("\n")}`;
 }
 
+function reportsOfTheRun() {
+  return {
+    files: filesOfTheReport(root, reportIn(root)),
+    kept: reportOfARunIn(root),
+  } satisfies ReportsOfARun;
+}
+
+function reportsWithTheRunAlone(first: ReportsOfARun) {
+  const { files, leftOut } = filesAfterTheRunAlone(
+    first.files,
+    filesOfTheReport(root, reportIn(root)),
+  );
+  if (leftOut.length > 0) {
+    throw new Error(
+      `the run alone gave no status to:\n${leftOut.join("\n")}\nno record of the run was kept`,
+    );
+  }
+  return {
+    files,
+    kept: reportWithTheFiles(first.kept, files),
+  } satisfies ReportsOfARun;
+}
+
+async function reportsAfterTheRunAlone(
+  callerArguments: string[],
+  command: string,
+  first: ReportsOfARun,
+) {
+  const ranges = rangesOutOfTimeIn(first.files);
+  if (ranges.length === 0) {
+    return first;
+  }
+  const places = placesOutOfTimeIn(first.files);
+  console.log(
+    `The mutants that ran out of time, ${places.length}, run again one at a time:\n${places.join("\n")}`,
+  );
+  const status = await statusOfStryker([
+    ...argumentsWithTheNames(callerArguments, ranges),
+    "--concurrency",
+    "1",
+    "--commandRunner.command",
+    command,
+  ]);
+  try {
+    if (status !== 0) {
+      process.exitCode = status;
+      return undefined;
+    }
+    return reportsWithTheRunAlone(first);
+  } finally {
+    keepTheReportOfTheRunsIn(root, [first.kept]);
+  }
+}
+
 async function runTheParts(
   callerArguments: string[],
   running: PartThatTheCheckRuns[],
@@ -308,13 +372,25 @@ async function runTheParts(
   const reports = [];
   for (const run of runs) {
     console.log(lineOfTheTests(run));
-    const status = await statusOfStryker(callerArguments, run);
+    const status = await statusOfStryker([
+      ...argumentsWithTheNames(callerArguments, run.names),
+      "--commandRunner.command",
+      run.command,
+    ]);
     if (status !== 0) {
       process.exitCode = status;
       return;
     }
-    outcomes.push(...readTheRun(run.group, kinds));
-    reports.push(reportOfARunIn(root));
+    const judged = await reportsAfterTheRunAlone(
+      callerArguments,
+      run.command,
+      reportsOfTheRun(),
+    );
+    if (judged === undefined) {
+      return;
+    }
+    outcomes.push(...readTheRun(run.group, kinds, judged.files));
+    reports.push(judged.kept);
   }
   keepTheReportOfTheRunsIn(root, reports);
   keepTheRecordsOf(running);
