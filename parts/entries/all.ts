@@ -74,6 +74,16 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/check-workflows.ts",
+    layer: "E",
+    summary:
+      "The check of workflows: reads the runners that the command line allows and each file that ends with .yml or .yaml directly under .github/workflows of the folder it is started in, prints the faults of each with its path, and ends with 1 when it printed one and with 2 when no runner was given.",
+    owns: ["scripts/check-workflows.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/comment-lines.ts",
     layer: "L",
     summary:
@@ -471,6 +481,16 @@ export const entries = [
       },
     ],
     stays: [{ code: "Date.now() >= end", kind: "S-4" }],
+    from: [],
+  },
+  {
+    path: "scripts/workflow-faults.ts",
+    layer: "L",
+    summary:
+      "Gives the faults of the text of one workflow of GitHub Actions: a job whose runner is not one label or not one of the runners that are allowed, a step that saves a cache in a workflow that no push starts, and a text that is not a workflow.",
+    owns: ["scripts/workflow-faults.test.ts"],
+    waits: [],
+    stays: [],
     from: [],
   },
 ] satisfies Entry[];
