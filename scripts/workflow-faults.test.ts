@@ -48,6 +48,34 @@ test("each job on another runner is named with its label and with every label th
   );
 });
 
+test("the faults of one workflow stand in the order of its jobs, and for a job its runner before its steps in their order", () => {
+  assert.deepEqual(
+    faultsOfTheWorkflow(
+      [
+        "on: pull_request",
+        "jobs:",
+        "  check:",
+        "    runs-on: macos-latest",
+        "    steps:",
+        "      - uses: actions/setup-node@v6",
+        "        with:",
+        "          cache: pnpm",
+        "      - uses: actions/cache@v5",
+        "  build:",
+        "    runs-on: [self-hosted, linux]",
+        "",
+      ].join("\n"),
+      ["ubuntu-slim"],
+    ),
+    [
+      "check: the runner macos-latest is not one that the repository allows: ubuntu-slim",
+      savesACache("actions/setup-node@v6"),
+      savesACache("actions/cache@v5"),
+      `build: ${NOT_ONE_LABEL}`,
+    ],
+  );
+});
+
 test("a job whose runner is a list, a mapping or an expression, and a job without a runner, are each named as one whose runner the check cannot read", () => {
   assert.deepEqual(
     faultsOfTheWorkflow(
