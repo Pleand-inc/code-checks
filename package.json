@@ -16,6 +16,7 @@
     "format": "oxfmt --config oxfmtrc.json",
     "format:check": "oxfmt --check --config oxfmtrc.json",
     "comments:check": "node scripts/find-comments.ts",
+    "workflows:check": "node scripts/check-workflows.ts --runner macos-latest",
     "test": "node scripts/when-the-machine-has-room.ts 4 -- node scripts/in-a-temporary-folder.ts node --test --test-concurrency=4 \"lint/**/*.test.ts\" \"scripts/**/*.test.ts\"",
     "mutate": "node scripts/when-the-machine-has-room.ts 6 -- node scripts/in-a-temporary-folder.ts node scripts/mutate.ts",
     "mutate:models": "node scripts/when-the-machine-has-room.ts 2 -- node scripts/mutate-model.ts",
@@ -26,6 +27,7 @@
     "@commitlint/types": "21.3.0",
     "@informalsystems/quint": "0.35.0",
     "@stryker-mutator/core": "10.1.1",
+    "yaml": "2.9.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -35,8 +37,7 @@
     "husky": "9.1.7",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
-    "tsrs": "7.1.0-rc.1",
-    "yaml": "2.9.1"
+    "tsrs": "7.1.0-rc.1"
   },
   "devEngines": {
     "packageManager": {
