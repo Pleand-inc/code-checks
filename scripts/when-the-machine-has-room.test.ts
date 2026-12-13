@@ -17,6 +17,7 @@ import {
   ledgerWith,
   numbersIn,
   programNamed,
+  programOfTheLock,
   programThatHoldsTheLockOf,
   SETTINGS_THAT_THE_MACHINE_DOES_NOT_REACH,
   writeFileOfALedger,
@@ -304,15 +305,18 @@ test("when SIGKILL ends the command the script ends with 1 and leaves no entry",
   );
 });
 
-test("a command that removes the ledger still gives its status to the script, which names lockf", () => {
+test("a command that removes the ledger still gives its status to the script, which names the program of the lock", () => {
   const ledger = ledgerWithRoom();
   const run = runThrough(
     ["2", "--", ...shell('rm -rf "$MACHINE_ROOM_LEDGER"; exit 4')],
     environmentOf(ledger),
   );
   assert.deepEqual(
-    { status: run.status, namesLockf: run.stderr.includes("lockf: ") },
-    { status: 4, namesLockf: true },
+    {
+      status: run.status,
+      namesTheProgram: run.stderr.includes(`${programOfTheLock}: `),
+    },
+    { status: 4, namesTheProgram: true },
   );
 });
 
@@ -405,14 +409,14 @@ for (const signal of SIGNALS_PASSED_ON) {
 test("a signal while the look that found room lets go of the lock ends the script with 1, without the command and without an entry", async () => {
   const ledger = ledgerWithRoom();
   const ends = join(folderOfATest("ends"), "ends");
-  const lockf = programNamed(
-    "lockf",
-    `/usr/bin/lockf "$@"; echo >> "${ends}"; sleep 2`,
+  const programThatLingers = programNamed(
+    programOfTheLock,
+    `/usr/bin/${programOfTheLock} "$@"; echo >> "${ends}"; sleep 2`,
   );
   const file = fileThatACommandWrites();
   const run = startThrough(
     ["2", "--", ...shell(WRITES_THE_FILE_OF_ITS_WORD, file)],
-    { env: environmentOf(ledger, { PATH: pathBefore(lockf) }) },
+    { env: environmentOf(ledger, { PATH: pathBefore(programThatLingers) }) },
   );
   await until(() => existsSync(ends) && readFileSync(ends, "utf8") === "\n\n");
   run.started.kill("SIGTERM");

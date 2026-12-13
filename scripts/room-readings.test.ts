@@ -96,10 +96,14 @@ test("the program is asked for kern.memorystatus_level alone", () => {
   );
 });
 
-test("macOS gives a free memory from 0 to 100", () => {
-  const level = freeMemoryReadWith("sysctl") ?? -1;
-  assert.ok(Number.isInteger(level) && level >= 0 && level <= 100);
-});
+test(
+  "macOS gives a free memory from 0 to 100",
+  { skip: process.platform !== "darwin" },
+  () => {
+    const level = freeMemoryReadWith("sysctl") ?? -1;
+    assert.ok(Number.isInteger(level) && level >= 0 && level <= 100);
+  },
+);
 
 const VALUES_THAT_CANNOT_BE_READ = {
   "a program that fails after it printed a number": programNamed(

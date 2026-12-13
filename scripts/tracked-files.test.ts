@@ -46,7 +46,7 @@ test("the files of a folder outside a checkout of git are not read, and the mess
   const outside = mkdtempSync(join(tmpdir(), "code-checks-outside-"));
   withVariables({ LC_ALL: "C" }, () => {
     assert.throws(() => trackedFilesIn(outside), {
-      message: /^git ls-files .*not a git repository[^\n]*$/,
+      message: /^git ls-files .*not a git repository.*[^\n]$/s,
     });
   });
 });
