@@ -197,6 +197,9 @@ importers:
       '@stryker-mutator/core':
         specifier: 10.1.1
         version: 10.1.1(@types/node@26.6.11)
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -225,9 +228,6 @@ importers:
       tsrs:
         specifier: 7.1.0-rc.1
         version: 7.1.0-rc.1
-      yaml:
-        specifier: 2.9.1
-        version: 2.9.1
 
 packages:
 
