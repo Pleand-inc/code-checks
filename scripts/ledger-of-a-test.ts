@@ -11,10 +11,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Entry } from "code-checks/scripts/room-entries";
+import {
+  programOfTheLockOn,
+  wordsThatLock,
+} from "code-checks/scripts/room-lock";
+import type { ProgramOfTheLock } from "code-checks/scripts/room-lock";
 import { startOfThisProcess } from "code-checks/scripts/room-processes";
 import * as z from "zod";
 
 const NAME_OF_AN_ENTRY = /^\d+$/;
+
+const WORDS_THAT_DO_NOT_WAIT = {
+  lockf: ["-t", "0"],
+  flock: ["--nonblock", "--conflict-exit-code", "75"],
+} satisfies Record<ProgramOfTheLock, string[]>;
+
+export const programOfTheLock = programOfTheLockOn(process.platform);
 
 export const SETTINGS_THAT_THE_MACHINE_DOES_NOT_REACH = {
   limit: 1000,
@@ -68,12 +80,25 @@ export function numbersIn(ledger: string) {
 
 export async function programThatHoldsTheLockOf(ledger: string) {
   const program = spawn(
-    "lockf",
-    ["-k", join(ledger, "lock"), "/bin/sh", "-c", "echo held; read _"],
+    programOfTheLock,
+    [
+      ...wordsThatLock(programOfTheLock, join(ledger, "lock")),
+      "/bin/sh",
+      "-c",
+      "echo held; read _",
+    ],
     { stdio: ["pipe", "pipe", "inherit"] },
   );
   await once(program.stdout, "data");
   return program;
+}
+
+export function statusOfAProgramThatDoesNotWaitForTheLockOf(ledger: string) {
+  return spawnSync(programOfTheLock, [
+    ...WORDS_THAT_DO_NOT_WAIT[programOfTheLock],
+    ...wordsThatLock(programOfTheLock, join(ledger, "lock")),
+    "true",
+  ]).status;
 }
 
 export function pidOfAProcessThatEnded() {
