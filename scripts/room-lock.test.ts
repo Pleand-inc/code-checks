@@ -7,14 +7,28 @@ import { setTimeout as wait } from "node:timers/promises";
 
 import {
   folderOfATest,
+  programOfTheLock,
   programThatHoldsTheLockOf,
+  statusOfAProgramThatDoesNotWaitForTheLockOf,
   withVariables,
 } from "code-checks/scripts/ledger-of-a-test";
-import { underTheLockOf } from "code-checks/scripts/room-lock";
+import {
+  programOfTheLockOn,
+  underTheLockOf,
+  wordsThatLock,
+} from "code-checks/scripts/room-lock";
+import type { ProgramOfTheLock } from "code-checks/scripts/room-lock";
 
 const root = join(import.meta.dirname, "..");
 
-const STATUS_OF_LOCKF_WITHOUT_THE_LOCK = 75;
+const STATUS_WITHOUT_THE_LOCK = 75;
+
+const SAYS_THAT_IT_CANNOT_OPEN = {
+  lockf: (file: string) =>
+    `lockf: cannot open ${file}: No such file or directory\n`,
+  flock: (file: string) =>
+    `flock: cannot open lock file ${file}: No such file or directory\n`,
+} satisfies Record<ProgramOfTheLock, (file: string) => string>;
 
 const HOLDS_THE_LOCK_UNTIL_IT_IS_ENDED = `
   import("code-checks/scripts/room-lock").then(({ underTheLockOf }) =>
@@ -55,16 +69,15 @@ const STOPS_WHILE_NO_WAIT_GOES_ON_AND_WAITS_AGAIN = `
   });
 `;
 
-const STOPS_ITS_WAIT_BEFORE_IT_READ_THAT_LOCKF_HOLDS_THE_LOCK = `
+const STOPS_ITS_WAIT_BEFORE_IT_READ_THAT_THE_LOCK_IS_HELD = `
   import("code-checks/scripts/room-lock").then(async ({ underTheLockOf, stopWaitingForTheLock }) => {
-    const { spawnSync } = await import("node:child_process");
-    const { join } = await import("node:path");
+    const { statusOfAProgramThatDoesNotWaitForTheLockOf } = await import("code-checks/scripts/ledger-of-a-test");
     const ledger = process.argv[1];
     const waited = underTheLockOf(ledger, () => "worked").catch((error) => error.message);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
     stopWaitingForTheLock();
     console.log(await waited);
-    console.log(spawnSync("lockf", ["-t", "0", "-k", join(ledger, "lock"), "true"]).status);
+    console.log(statusOfAProgramThatDoesNotWaitForTheLockOf(ledger));
   });
 `;
 
@@ -82,11 +95,6 @@ function runOfAScriptOn(ledger: string, code: string) {
   return { stdout: run.stdout, stderr: run.stderr };
 }
 
-function statusOfAProgramThatDoesNotWaitForTheLockOf(ledger: string) {
-  return spawnSync("lockf", ["-t", "0", "-k", join(ledger, "lock"), "true"])
-    .status;
-}
-
 async function scriptThatHoldsTheLockOf(
   ledger: string,
   code: string,
@@ -100,6 +108,23 @@ async function scriptThatHoldsTheLockOf(
   await once(script.stdout, "data");
   return script;
 }
+
+test("the lock is taken with flock on Linux and with lockf on every other system", () => {
+  assert.deepEqual(
+    [programOfTheLockOn("linux"), programOfTheLockOn("darwin")],
+    ["flock", "lockf"],
+  );
+});
+
+test("lockf is told to keep the file of the lock, and flock is given the file alone", () => {
+  assert.deepEqual(
+    [
+      wordsThatLock("lockf", "ledger/lock"),
+      wordsThatLock("flock", "ledger/lock"),
+    ],
+    [["-k", "ledger/lock"], ["ledger/lock"]],
+  );
+});
 
 test("the work is done once, and what it gives is given back", async () => {
   const ledger = folderOfATest("ledger");
@@ -121,7 +146,7 @@ test("another program does not get the lock while the work goes on, and gets it 
       duringTheWork,
       afterTheWork: statusOfAProgramThatDoesNotWaitForTheLockOf(ledger),
     },
-    { duringTheWork: STATUS_OF_LOCKF_WITHOUT_THE_LOCK, afterTheWork: 0 },
+    { duringTheWork: STATUS_WITHOUT_THE_LOCK, afterTheWork: 0 },
   );
 });
 
@@ -169,7 +194,7 @@ test("the lock of a script that is ended with SIGKILL while it holds it is taken
       afterItWasEnded: await underTheLockOf(ledger, () => "taken"),
     },
     {
-      whileTheScriptHeldIt: STATUS_OF_LOCKF_WITHOUT_THE_LOCK,
+      whileTheScriptHeldIt: STATUS_WITHOUT_THE_LOCK,
       afterItWasEnded: "taken",
     },
   );
@@ -192,11 +217,11 @@ test("a signal to the group of a script that works under the lock does not free 
       afterTheSignal,
       afterTheWork: statusOfAProgramThatDoesNotWaitForTheLockOf(ledger),
     },
-    { afterTheSignal: STATUS_OF_LOCKF_WITHOUT_THE_LOCK, afterTheWork: 0 },
+    { afterTheSignal: STATUS_WITHOUT_THE_LOCK, afterTheWork: 0 },
   );
 });
 
-test("without lockf the work is not done, and the error names lockf", async () => {
+test("without the program of the lock the work is not done, and the error names the program", async () => {
   const ledger = folderOfATest("ledger");
   const done = new Array<string>();
   const waited = withVariables({ PATH: folderOfATest("path") }, () =>
@@ -204,28 +229,30 @@ test("without lockf the work is not done, and the error names lockf", async () =
       done.push("work");
     }),
   );
-  await assert.rejects(waited, { message: /lockf ENOENT/ });
+  await assert.rejects(waited, {
+    message: new RegExp(`${programOfTheLock} ENOENT`),
+  });
   assert.deepEqual(done, []);
 });
 
-test("in a ledger that does not exist the work is not done, and the error names lockf", async () => {
+test("in a ledger that does not exist the work is not done, and the error names the program of the lock", async () => {
   const done = new Array<string>();
   await assert.rejects(
     underTheLockOf(join(folderOfATest("ledger"), "missing"), () => {
       done.push("work");
     }),
-    { message: "lockf: it ended without the lock of the ledger" },
+    { message: `${programOfTheLock}: it ended without the lock of the ledger` },
   );
   assert.deepEqual(done, []);
 });
 
-test("what lockf says when it cannot take the lock reaches the standard error of the caller", () => {
+test("what the program of the lock says when it cannot take the lock reaches the standard error of the caller", () => {
   const ledger = join(folderOfATest("ledger"), "missing");
   assert.deepEqual(
     runOfAScriptOn(ledger, WAITS_FOR_THE_LOCK_OF_A_MISSING_LEDGER),
     {
       stdout: "",
-      stderr: `lockf: cannot open ${join(ledger, "lock")}: No such file or directory\n`,
+      stderr: SAYS_THAT_IT_CANNOT_OPEN[programOfTheLock](join(ledger, "lock")),
     },
   );
 });
@@ -236,20 +263,19 @@ test("a stop of the waits ends a wait for the lock that another program keeps, a
   const run = runOfAScriptOn(ledger, STOPS_ITS_WAIT_AND_WAITS_AGAIN);
   other.stdin.end();
   assert.deepEqual(run, {
-    stdout:
-      "lockf: it ended without the lock of the ledger\nlockf: the wait for the lock of the ledger was stopped\n",
+    stdout: `${programOfTheLock}: it ended without the lock of the ledger\n${programOfTheLock}: the wait for the lock of the ledger was stopped\n`,
     stderr: "",
   });
 });
 
-test("a stop that comes after lockf took the lock and before the caller read it refuses the work, which would run without the lock", () => {
+test("a stop that comes after the lock was taken and before the caller read it refuses the work, which would run without the lock", () => {
   assert.deepEqual(
     runOfAScriptOn(
       folderOfATest("ledger"),
-      STOPS_ITS_WAIT_BEFORE_IT_READ_THAT_LOCKF_HOLDS_THE_LOCK,
+      STOPS_ITS_WAIT_BEFORE_IT_READ_THAT_THE_LOCK_IS_HELD,
     ),
     {
-      stdout: "lockf: the wait for the lock of the ledger was stopped\n0\n",
+      stdout: `${programOfTheLock}: the wait for the lock of the ledger was stopped\n0\n`,
       stderr: "",
     },
   );

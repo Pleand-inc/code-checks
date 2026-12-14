@@ -4,6 +4,20 @@ import { join } from "node:path";
 
 const WAITS_FOR_THE_END_OF_ITS_INPUT = "echo held; read _";
 
+const WORDS_BEFORE_THE_FILE = { lockf: ["-k"], flock: new Array<string>() };
+
+export type ProgramOfTheLock = keyof typeof WORDS_BEFORE_THE_FILE;
+
+export function programOfTheLockOn(system: NodeJS.Platform) {
+  return system === "linux" ? "flock" : "lockf";
+}
+
+export function wordsThatLock(program: ProgramOfTheLock, file: string) {
+  return [...WORDS_BEFORE_THE_FILE[program], file];
+}
+
+const program = programOfTheLockOn(process.platform);
+
 const holdersThatWait = new Set<ReturnType<typeof spawn>>();
 
 let waitsAreStopped = false;
@@ -20,13 +34,15 @@ export function stopWaitingForTheLock() {
 
 function refuseAStoppedWait() {
   if (waitsAreStopped) {
-    throw new Error("lockf: the wait for the lock of the ledger was stopped");
+    throw new Error(
+      `${program}: the wait for the lock of the ledger was stopped`,
+    );
   }
 }
 
 async function endOf(holder: ReturnType<typeof spawn>) {
   await once(holder, "exit");
-  throw new Error("lockf: it ended without the lock of the ledger");
+  throw new Error(`${program}: it ended without the lock of the ledger`);
 }
 
 export async function underTheLockOf<Result>(
@@ -35,10 +51,9 @@ export async function underTheLockOf<Result>(
 ) {
   refuseAStoppedWait();
   const holder = spawn(
-    "lockf",
+    program,
     [
-      "-k",
-      join(ledger, "lock"),
+      ...wordsThatLock(program, join(ledger, "lock")),
       "/bin/sh",
       "-c",
       WAITS_FOR_THE_END_OF_ITS_INPUT,

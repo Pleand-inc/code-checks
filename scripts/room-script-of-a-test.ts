@@ -6,6 +6,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import {
   entryOfThisProcessWith,
   ledgerWith,
+  programOfTheLock,
   SETTINGS_THAT_THE_MACHINE_DOES_NOT_REACH,
   writeFileOfALedger,
 } from "code-checks/scripts/ledger-of-a-test";
@@ -133,15 +134,19 @@ export function untilItWaits(run: StartedRun) {
 }
 
 function waitsForTheLock(run: StartedRun) {
-  const lockfs = spawnSync("pgrep", ["-P", String(run.started.pid), "lockf"], {
-    encoding: "utf8",
-  }).stdout.trim();
-  if (lockfs === "") {
+  const holders = spawnSync(
+    "pgrep",
+    ["-P", String(run.started.pid), programOfTheLock],
+    {
+      encoding: "utf8",
+    },
+  ).stdout.trim();
+  if (holders === "") {
     return false;
   }
   const states = spawnSync(
     "ps",
-    ["-o", "stat=", "-p", lockfs.replaceAll("\n", ",")],
+    ["-o", "stat=", "-p", holders.replaceAll("\n", ",")],
     {
       encoding: "utf8",
     },

@@ -137,7 +137,7 @@ export const entries = [
     owns: [],
     waits: [
       {
-        on: "the line held that lockf prints once it holds the lock of a ledger",
+        on: "the line held that is printed under lockf, or under flock on Linux, once it holds the lock of a ledger",
         bound:
           "none in the code; StrykerJS ends a test that waits past timeoutMS of stryker.config.json",
       },
@@ -402,6 +402,40 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/room-lock.ts",
+    layer: "L",
+    summary:
+      "Does a piece of work while it holds the lock of a ledger, which it takes with lockf, or with flock on Linux, and stops the waits for that lock.",
+    owns: ["scripts/room-lock.test.ts"],
+    waits: [
+      {
+        on: "the lock of the ledger, which lockf holds, or flock on Linux",
+        bound: "none of time; a stop of the waits ends the wait at once",
+      },
+      {
+        on: "the end of the program that holds the lock, after its input was ended",
+        bound: "none of time; the program ends when its input ends",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/room-script-of-a-test.ts",
+    layer: "H",
+    summary:
+      "Gives the tests of the scripts of the room their ledgers, their environment and their runs, and waits until a run prints, waits for room or waits for the lock.",
+    owns: [],
+    waits: [
+      {
+        on: "what a test asks of a run to come to hold",
+        bound: "20 seconds, after which it throws",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/rust-settings.ts",
     layer: "L",
     summary:
@@ -472,7 +506,7 @@ export const entries = [
           "the minutes of MACHINE_ROOM_WAIT_MINUTES, 60 when it is not set, after which it ends with the status 75",
       },
       {
-        on: "the lock of the ledger, which lockf holds",
+        on: "the lock of the ledger, which lockf holds, or flock on Linux",
         bound: "none of time; a signal ends the wait at once",
       },
       {
