@@ -1,0 +1,400 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { programNamed } from "code-checks/scripts/ledger-of-a-test";
+import {
+  gitOfATestIn,
+  repositoryOfGitWith,
+  writeFilesIn,
+} from "code-checks/scripts/repository-of-a-test";
+
+const script = fileURLToPath(new URL("lint-swift.ts", import.meta.url));
+
+const settings = fileURLToPath(
+  new URL("../swift/swift-format.json", import.meta.url),
+);
+
+const PLACE_OF_A_FAULT = /^((?:[\w.-]+\/)*[\w.-]+\.swift:\d+)[: ]/gm;
+
+function text(...lines: string[]) {
+  return `${lines.join("\n")}\n`;
+}
+
+const MAIN_THAT_PRINTS = text("print(doubled(2))");
+
+const LINES_OF_DOUBLED = [
+  "func doubled(_ number: Int) -> Int {",
+  "  number * 2",
+  "}",
+];
+
+const DOUBLED = text(...LINES_OF_DOUBLED);
+
+const RULE_OF_THE_FORMATTER = /^main\.swift:(\d+):\d+: \w+: \[(Never\w+)\]/gm;
+
+function folderWhoseMainIs(...lines: string[]) {
+  return repositoryOfGitWith({ "main.swift": text(...lines) });
+}
+
+function lintStartedIn(
+  folder: string,
+  more: { words?: string[]; variables?: NodeJS.ProcessEnv } = {},
+) {
+  const run = spawnSync(
+    process.execPath,
+    [script, ...(more.words ?? ["--sources", "."])],
+    {
+      cwd: folder,
+      encoding: "utf8",
+      env: { ...process.env, ...more.variables },
+    },
+  );
+  const places = Array.from(
+    `${run.stdout}${run.stderr}`.matchAll(PLACE_OF_A_FAULT),
+    (place) => place[1],
+  );
+  return {
+    status: run.status,
+    reported: Array.from(new Set(places)).toSorted(),
+    output: `${run.stdout}${run.stderr}`,
+  };
+}
+
+function faultsOf(folder: string) {
+  const { status, reported } = lintStartedIn(folder);
+  return { status, reported };
+}
+
+function whatStopped(run: ReturnType<typeof lintStartedIn>) {
+  return { status: run.status, firstLine: run.output.split("\n")[0] };
+}
+
+test("prints nothing and exits with 0 on a folder whose two files, one in a folder below, are one module without a fault", () => {
+  const { status, output } = lintStartedIn(
+    repositoryOfGitWith({
+      "main.swift": MAIN_THAT_PRINTS,
+      "parts/doubled.swift": DOUBLED,
+    }),
+  );
+  assert.deepEqual({ status, output }, { status: 0, output: "" });
+});
+
+test("lints the folder that --sources names when it is started in the folder above", () => {
+  const folder = repositoryOfGitWith({
+    "tool/main.swift": text("let price = try? load()"),
+  });
+  const { status, reported } = lintStartedIn(folder, {
+    words: ["--sources", "tool"],
+  });
+  assert.deepEqual(
+    { status, reported: reported.includes("main.swift:1") },
+    { status: 1, reported: true },
+  );
+});
+
+test("prints a fault of the text, a fault of the compiler and a fault of the formatter of one folder in one start, each with its file and its line", () => {
+  assert.deepEqual(
+    faultsOf(
+      repositoryOfGitWith({
+        "main.swift": text("print(doubled(2))", "_ = doubled(3)"),
+        "parts/doubled.swift": text(
+          "func doubled(_ number: Int) -> Int {",
+          "  let unread = number",
+          "\treturn number * 2",
+          "}",
+        ),
+      }),
+    ),
+    {
+      status: 1,
+      reported: [
+        "main.swift:2",
+        "parts/doubled.swift:2",
+        "parts/doubled.swift:3",
+      ],
+    },
+  );
+});
+
+test("prints a fault of the text with its file, its line and its form, and exits with 1, when the two tools find none", () => {
+  const { status, output } = lintStartedIn(
+    folderWhoseMainIs(
+      ...LINES_OF_DOUBLED,
+      "print(doubled(2))",
+      "_ = doubled(3)",
+    ),
+  );
+  assert.deepEqual(
+    { status, output },
+    {
+      status: 1,
+      output: "main.swift:5: a value dropped into an underscore\n",
+    },
+  );
+});
+
+test("does not read a Swift file that git ignores, and reads one that git does not track", () => {
+  const folder = repositoryOfGitWith({
+    ".gitignore": "made\n",
+    "main.swift": MAIN_THAT_PRINTS,
+    "doubled.swift": DOUBLED,
+    "made/ignored.swift": text("let price = try? load()"),
+  });
+  gitOfATestIn(folder, ["add", "main.swift", "doubled.swift", ".gitignore"]);
+  const tracked = faultsOf(folder);
+  writeFilesIn(folder, { "new.swift": text("let price = try? doubled(1)") });
+  assert.deepEqual(
+    { tracked, withANewFile: faultsOf(folder).reported },
+    { tracked: { status: 0, reported: [] }, withANewFile: ["new.swift:1"] },
+  );
+});
+
+test("does not read a tracked file that is gone from the folder, or a file of another kind", () => {
+  const folder = repositoryOfGitWith({
+    "main.swift": MAIN_THAT_PRINTS,
+    "doubled.swift": DOUBLED,
+    "gone.swift": text("let price = try? load()"),
+    "notes.swift.md": text("let price = try? load()"),
+  });
+  gitOfATestIn(folder, ["add", "-A"]);
+  rmSync(join(folder, "gone.swift"));
+  assert.deepEqual(faultsOf(folder), { status: 0, reported: [] });
+});
+
+test("builds no program: the folder holds the files that it held before the start", () => {
+  const folder = repositoryOfGitWith({
+    "main.swift": MAIN_THAT_PRINTS,
+    "doubled.swift": DOUBLED,
+  });
+  const { status } = lintStartedIn(folder);
+  assert.deepEqual(
+    { status, files: readdirSync(folder).toSorted() },
+    { status: 0, files: [".git", "doubled.swift", "main.swift"] },
+  );
+});
+
+test("says that the folder of the sources was not given, and exits with 2, when it is started without --sources", () => {
+  assert.deepEqual(
+    whatStopped(lintStartedIn(folderWhoseMainIs("print(1)"), { words: [] })),
+    { status: 2, firstLine: "the folder of the sources was not given" },
+  );
+});
+
+test("says that git ls-files failed, and exits with 2, in a folder outside a repository of git", () => {
+  const folder = mkdtempSync(join(tmpdir(), "code-checks-sources-"));
+  writeFilesIn(folder, { "main.swift": text("print(1)") });
+  assert.deepEqual(whatStopped(lintStartedIn(folder)), {
+    status: 2,
+    firstLine: "git ls-files failed",
+  });
+});
+
+test("says that the folder holds no Swift file, and exits with 2", () => {
+  assert.deepEqual(
+    whatStopped(
+      lintStartedIn(repositoryOfGitWith({ "notes.md": "# Notes\n" })),
+    ),
+    { status: 2, firstLine: "the folder holds no Swift file" },
+  );
+});
+
+const GIT_THAT_LISTS_MAIN = String.raw`printf 'main.swift\0'`;
+
+test("says that swiftc was not found, and exits with 2, when PATH holds no swiftc", () => {
+  assert.deepEqual(
+    whatStopped(
+      lintStartedIn(folderWhoseMainIs("print(1)"), {
+        variables: { PATH: dirname(programNamed("git", GIT_THAT_LISTS_MAIN)) },
+      }),
+    ),
+    { status: 2, firstLine: "swiftc was not found" },
+  );
+});
+
+test("says that swift format was not found, and exits with 2, when PATH holds swiftc and no swift, on a folder without a fault", () => {
+  const programs = [
+    programNamed("git", GIT_THAT_LISTS_MAIN),
+    programNamed("swiftc", "exit 0"),
+  ];
+  assert.deepEqual(
+    whatStopped(
+      lintStartedIn(folderWhoseMainIs("print(1)"), {
+        variables: {
+          PATH: programs.map((program) => dirname(program)).join(":"),
+        },
+      }),
+    ),
+    { status: 2, firstLine: "swift format was not found" },
+  );
+});
+
+test("the compiler: a variable at the top level of a file that is not main.swift, which a function changes, is a possible data race", () => {
+  assert.deepEqual(
+    faultsOf(
+      repositoryOfGitWith({
+        "main.swift": text("count()", "print(total)"),
+        "total.swift": text(
+          "var total = 0",
+          "",
+          "func count() {",
+          "  total += 1",
+          "}",
+        ),
+      }),
+    ),
+    { status: 1, reported: ["total.swift:1"] },
+  );
+});
+
+test("the compiler: a constant that is never read is a warning, which is an error", () => {
+  const { status, reported, output } = lintStartedIn(
+    folderWhoseMainIs(
+      "func doubled(_ number: Int) -> Int {",
+      "  let unread = number",
+      "  return number * 2",
+      "}",
+      "print(doubled(2))",
+    ),
+  );
+  assert.deepEqual(
+    { status, reported, isAnError: output.includes("main.swift:2:7: error:") },
+    { status: 1, reported: ["main.swift:2"], isAnError: true },
+  );
+});
+
+test("the compiler: a call of unsafeBitCast is refused by strict memory safety", () => {
+  const { status, reported, output } = lintStartedIn(
+    folderWhoseMainIs("print(unsafeBitCast(1.5, to: UInt64.self))"),
+  );
+  assert.deepEqual(
+    { status, reported, names: output.includes("StrictMemorySafety") },
+    { status: 1, reported: ["main.swift:1"], names: true },
+  );
+});
+
+const AVAILABLE_FROM_MACOS_14 = [
+  "@available(macOS 14, *)",
+  "func late() -> Int { 1 }",
+  "print(late())",
+];
+
+test("the compiler: --target gives the target that a call is checked for", () => {
+  const folder = folderWhoseMainIs(...AVAILABLE_FROM_MACOS_14);
+  const forMacOS13 = lintStartedIn(folder, {
+    words: ["--sources", ".", "--target", "arm64-apple-macos13.0"],
+  });
+  assert.deepEqual(
+    {
+      forMacOS13: { status: forMacOS13.status, reported: forMacOS13.reported },
+      forThisMac: faultsOf(folder),
+    },
+    {
+      forMacOS13: { status: 1, reported: ["main.swift:3"] },
+      forThisMac: { status: 0, reported: [] },
+    },
+  );
+});
+
+test("the formatter: a forced value, a forced try, a forced cast and an implicitly unwrapped optional are refused", () => {
+  const { status, output } = lintStartedIn(
+    folderWhoseMainIs(
+      "enum Failure: Error { case none }",
+      "func load() throws(Failure) -> Int? { 1 }",
+      "let loaded = try! load()",
+      "let price = loaded!",
+      "let shown: any CustomStringConvertible = price",
+      "let number = shown as! Int",
+      "let late: Int! = number",
+      "print(late ?? 0)",
+    ),
+  );
+  assert.deepEqual(
+    {
+      status,
+      rules: Array.from(
+        output.matchAll(RULE_OF_THE_FORMATTER),
+        (fault) => `${fault[1]} ${fault[2]}`,
+      ).toSorted(),
+    },
+    {
+      status: 1,
+      rules: [
+        "3 NeverUseForceTry",
+        "4 NeverForceUnwrap",
+        "6 NeverForceUnwrap",
+        "7 NeverUseImplicitlyUnwrappedOptionals",
+      ],
+    },
+  );
+});
+
+test("the formatter: a line that is indented by four spaces where the default is two is a fault", () => {
+  assert.deepEqual(
+    faultsOf(
+      folderWhoseMainIs(
+        "func doubled(_ number: Int) -> Int {",
+        "    number * 2",
+        "}",
+        "print(doubled(2))",
+      ),
+    ),
+    { status: 1, reported: ["main.swift:2"] },
+  );
+});
+
+test("the formatter: a settings file of the folder that turns the rules off changes nothing", () => {
+  const folder = folderWhoseMainIs(
+    "enum Failure: Error { case none }",
+    "func load() throws(Failure) -> Int { 1 }",
+    "print(try! load())",
+  );
+  writeFilesIn(folder, {
+    ".swift-format": JSON.stringify({
+      version: 1,
+      rules: { NeverUseForceTry: false },
+    }),
+  });
+  assert.deepEqual(faultsOf(folder), {
+    status: 1,
+    reported: ["main.swift:3"],
+  });
+});
+
+test("the settings of the formatter hold their version and the three rules, each turned on, and no other key", () => {
+  assert.equal(
+    readFileSync(settings, "utf8"),
+    text(
+      "{",
+      '  "version": 1,',
+      '  "rules": {',
+      '    "NeverForceUnwrap": true,',
+      '    "NeverUseForceTry": true,',
+      '    "NeverUseImplicitlyUnwrappedOptionals": true',
+      "  }",
+      "}",
+    ),
+  );
+});
+
+test("the text: exit passes in main.swift and is a fault in another file", () => {
+  assert.deepEqual(
+    faultsOf(
+      repositoryOfGitWith({
+        "main.swift": text("import Foundation", "", "leave()", "exit(0)"),
+        "leave.swift": text(
+          "import Foundation",
+          "",
+          "func leave() {",
+          "  exit(1)",
+          "}",
+        ),
+      }),
+    ),
+    { status: 1, reported: ["leave.swift:4"] },
+  );
+});

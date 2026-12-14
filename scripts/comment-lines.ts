@@ -1,4 +1,5 @@
 import { commentLinesOfRust } from "code-checks/scripts/rust-text";
+import { commentLinesOfSwift } from "code-checks/scripts/swift-text";
 
 const FILE_WITH_SLASH_COMMENTS = /\.(?:qnt|json)$/;
 const FILE_WITH_HASH_COMMENTS =
@@ -20,6 +21,9 @@ export function syntaxOf(file: string) {
   if (file.endsWith(".rs")) {
     return "rust";
   }
+  if (file.endsWith(".swift")) {
+    return "swift";
+  }
   if (FILE_WITH_HASH_COMMENTS.test(file)) {
     return "hash";
   }
@@ -28,7 +32,7 @@ export function syntaxOf(file: string) {
 
 type Syntax = NonNullable<ReturnType<typeof syntaxOf>>;
 
-type SyntaxOfLines = Exclude<Syntax, "rust">;
+type SyntaxOfLines = Exclude<Syntax, "rust" | "swift">;
 
 const COMMENT = {
   slash: /\/\/|\/\*/,
@@ -80,6 +84,9 @@ function isReadByTool(lines: string[], index: number) {
 function numbersOfTheLinesWithAComment(syntax: Syntax, text: string) {
   if (syntax === "rust") {
     return commentLinesOfRust(text);
+  }
+  if (syntax === "swift") {
+    return commentLinesOfSwift(text);
   }
   return searchableLines(syntax, text.split("\n")).flatMap((line, index) =>
     COMMENT[syntax].test(line) ? [index + 1] : [],

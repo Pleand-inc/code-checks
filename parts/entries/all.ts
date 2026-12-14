@@ -87,7 +87,7 @@ export const entries = [
     path: "scripts/comment-lines.ts",
     layer: "L",
     summary:
-      "Gives the comment syntax of a file from its path, and the numbers of the lines where a comment starts in a text of that syntax; the lines of a Rust file come from the reading of Rust text.",
+      "Gives the comment syntax of a file from its path, and the numbers of the lines where a comment starts in a text of that syntax; the lines of a Rust file and of a Swift file come from the reading of the text of that language.",
     owns: ["scripts/comment-lines.test.ts"],
     waits: [],
     stays: [],
@@ -197,6 +197,29 @@ export const entries = [
         kind: "S-1",
       },
     ],
+    from: [],
+  },
+  {
+    path: "scripts/lint-swift.ts",
+    layer: "E",
+    summary:
+      "The command of the lint of Swift, which takes the Swift files that git lists under the folder that --sources names, checks their types as one module with swiftc in the Swift 6 language mode, with a warning as an error and with strict memory safety, lints them with swift format and the settings of swift/, reads their text, and prints the faults of the three.",
+    owns: ["scripts/lint-swift.test.ts"],
+    waits: [
+      {
+        on: "the end of git ls-files",
+        bound: "none of time; git answers from the local repository",
+      },
+      {
+        on: "the end of swiftc",
+        bound: "none of time; the compiler ends when the module is checked",
+      },
+      {
+        on: "the end of swift format",
+        bound: "none of time; the formatter ends when the files are read",
+      },
+    ],
+    stays: [],
     from: [],
   },
   {
@@ -453,6 +476,16 @@ export const entries = [
     owns: ["scripts/rust-text.test.ts"],
     waits: [],
     stays: [{ code: "endOfTheLevelFrom(code, from, [])", kind: "S-5" }],
+    from: [],
+  },
+  {
+    path: "scripts/swift-text.ts",
+    layer: "L",
+    summary:
+      "Reads the text of a Swift file into tokens, the code inside the interpolation of a string literal among them, and gives the lines where a comment starts and the lines of the forms that the lint of Swift refuses by the text: a dropped failure or value, a call that ends the program, a mark that turns a check off, a failure without its kinds, a value without its type, a class that is not final, code that runs beside its caller, code that its place of use does not show, more than three parameters and the import of a test framework.",
+    owns: ["scripts/swift-text.test.ts"],
+    waits: [],
+    stays: [],
     from: [],
   },
   {
