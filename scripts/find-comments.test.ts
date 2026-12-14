@@ -112,3 +112,15 @@ test("prints file and line of a documentation comment in a Rust file, and exits 
     { status: 1, reported: ["src/main.rs:1"], firstLineOfError: "" },
   );
 });
+
+test("prints file and line of a directive of the formatter in a Swift file, and exits with 1", () => {
+  assert.deepEqual(
+    findComments(
+      trackedRepository({
+        "tool/main.swift":
+          'print("//")\n// swift-format-ignore\nlet late: Int! = 1\n',
+      }),
+    ),
+    { status: 1, reported: ["tool/main.swift:2"], firstLineOfError: "" },
+  );
+});

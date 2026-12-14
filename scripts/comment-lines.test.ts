@@ -25,6 +25,7 @@ test("gives each file kind its comment syntax, and none to a kind it does not re
     "notes.md",
     ".husky/README.md",
     "src/main.rs",
+    "tool/main.swift",
     "scripts/a.ts",
     "LICENSE",
     ".husky/_/husky.sh.bak",
@@ -48,6 +49,7 @@ test("gives each file kind its comment syntax, and none to a kind it does not re
       ["notes.md", "markdown"],
       [".husky/README.md", "markdown"],
       ["src/main.rs", "rust"],
+      ["tool/main.swift", "swift"],
       ["scripts/a.ts", undefined],
       ["LICENSE", undefined],
       [".husky/_/husky.sh.bak", undefined],
@@ -192,6 +194,26 @@ test("rust syntax: the lines that the reading of Rust text gives, a documentatio
       text("fn main() {} // one", "/// two", 'const SLASHES: &str = "//";'),
     ),
     [1, 2],
+  );
+});
+
+test("swift syntax: the lines that the reading of Swift text gives, a documentation comment among them and no slashes of a string", () => {
+  assert.deepEqual(
+    commentLineNumbers(
+      "swift",
+      text("print(1) // one", "/// two", 'let slashes = "//"'),
+    ),
+    [1, 2],
+  );
+});
+
+test("a line a tool reads: in a Swift file the interpreter line and the editor mode line after it, and not a second comment", () => {
+  assert.deepEqual(
+    commentLineNumbers(
+      "swift",
+      text("#!/usr/bin/env swift", "// -*- mode: swift -*-", "// three"),
+    ),
+    [3],
   );
 });
 
