@@ -254,7 +254,7 @@ export const entries = [
     path: "scripts/mutation-check-of-a-test.ts",
     layer: "H",
     summary:
-      "Gives the tests of the mutation check a repository with a list of parts, a report and a stand-in StrykerJS that records each run and can write a report for it, and runs the check in it.",
+      "Gives the tests of the mutation check a repository with a list of parts, a report and a stand-in StrykerJS that records each run and can write a report and other files for it, and runs the check in it.",
     owns: [],
     waits: [
       {
@@ -333,7 +333,7 @@ export const entries = [
     path: "scripts/mutation-records.ts",
     layer: "L",
     summary:
-      "Reads and keeps the record of the last run of a part, and gives the facts of a part from its entry, its record and the files that it watches.",
+      "Reads and keeps the record of the last run of a part, which counts only while the entry gives the mutants that stay of that run, and gives the facts of a part from its entry, its record and the files that it watches.",
     owns: ["scripts/mutate-records.test.ts"],
     waits: [
       {

@@ -39,6 +39,8 @@ const ARGUMENTS_OF_STRYKER = "arguments-of-stryker.json";
 
 export const REPORTS_OF_THE_RUNS = "reports-of-stryker.json";
 
+export const FILES_THAT_STRYKER_WRITES = "files-that-stryker-writes.json";
+
 const STAND_IN_FOR_STRYKER = `#!${process.execPath}
 const fs = process.getBuiltinModule("node:fs");
 const runs = fs.existsSync("${ARGUMENTS_OF_STRYKER}") ? JSON.parse(fs.readFileSync("${ARGUMENTS_OF_STRYKER}", "utf8")) : [];
@@ -47,6 +49,10 @@ fs.writeFileSync("${ARGUMENTS_OF_STRYKER}", JSON.stringify(runs));
 const reports = fs.existsSync("${REPORTS_OF_THE_RUNS}") ? JSON.parse(fs.readFileSync("${REPORTS_OF_THE_RUNS}", "utf8")) : [];
 if (reports[runs.length - 1] !== undefined) {
   fs.writeFileSync("${PATH_OF_THE_REPORT}", reports[runs.length - 1]);
+}
+const written = fs.existsSync("${FILES_THAT_STRYKER_WRITES}") ? JSON.parse(fs.readFileSync("${FILES_THAT_STRYKER_WRITES}", "utf8")) : {};
+for (const [file, text] of Object.entries(written)) {
+  fs.writeFileSync(file, text);
 }
 console.log("what StrykerJS prints");
 const statuses = (process.env.STATUS_OF_STRYKER ?? "0").split(",");

@@ -329,6 +329,22 @@ test("--survivors gives StrykerJS the ranges of the survivors of the report, and
   assert.match(check.stdout, /^gone since the report: scripts\/gone\.ts$/m);
 });
 
+test("--survivors gives StrykerJS the whole file of a part whose entry gained a mutant that stays since its record", () => {
+  const root = repositoryOfTheCheck();
+  recordedRunIn(root, "scripts/a.ts");
+  reportOfSurvivorsIn(root, ["Survived"]);
+  writeFilesIn(
+    root,
+    filesOfTheList([
+      { ...PART_A, stays: [{ code: "x = 1", kind: "S-2" }] },
+      PART_B,
+    ]),
+  );
+  const check = checkIn(root, ["--survivors"]);
+  assert.equal(check.status, 0, check.stderr);
+  assert.equal(mutatedNamesOf(check), "scripts/a.ts");
+});
+
 test("--survivors gives a file that changed since the report the lines that the branch changed in it, when its part has a record", () => {
   const root = repositoryOfTheCheck();
   recordedRunIn(root, "scripts/a.ts");
