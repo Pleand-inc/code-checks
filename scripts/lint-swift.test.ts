@@ -12,6 +12,7 @@ import {
   repositoryOfGitWith,
   writeFilesIn,
 } from "code-checks/scripts/repository-of-a-test";
+import * as z from "zod";
 
 const script = fileURLToPath(new URL("lint-swift.ts", import.meta.url));
 
@@ -35,7 +36,14 @@ const LINES_OF_DOUBLED = [
 
 const DOUBLED = text(...LINES_OF_DOUBLED);
 
-const RULE_OF_THE_FORMATTER = /^main\.swift:(\d+):\d+: \w+: \[(Never\w+)\]/gm;
+const RULE_OF_THE_FORMATTER = /^main\.swift:(\d+):\d+: \w+: \[(\w+)\]/gm;
+
+function rulesOfTheFormatterIn(output: string) {
+  return Array.from(
+    output.matchAll(RULE_OF_THE_FORMATTER),
+    (fault) => `${fault[1]} ${fault[2]}`,
+  ).toSorted();
+}
 
 function folderWhoseMainIs(...lines: string[]) {
   return repositoryOfGitWith({ "main.swift": text(...lines) });
@@ -147,10 +155,15 @@ test("does not read a Swift file that git ignores, and reads one that git does n
   });
   gitOfATestIn(folder, ["add", "main.swift", "doubled.swift", ".gitignore"]);
   const tracked = faultsOf(folder);
-  writeFilesIn(folder, { "new.swift": text("let price = try? doubled(1)") });
+  writeFilesIn(folder, {
+    "new.swift": text("@discardableResult", "func tripled() -> Int { 3 }"),
+  });
   assert.deepEqual(
-    { tracked, withANewFile: faultsOf(folder).reported },
-    { tracked: { status: 0, reported: [] }, withANewFile: ["new.swift:1"] },
+    { tracked, withANewFile: lintStartedIn(folder).output },
+    {
+      tracked: { status: 0, reported: [] },
+      withANewFile: "new.swift:1: @discardableResult\n",
+    },
   );
 });
 
@@ -182,6 +195,17 @@ test("says that the folder of the sources was not given, and exits with 2, when 
   assert.deepEqual(
     whatStopped(lintStartedIn(folderWhoseMainIs("print(1)"), { words: [] })),
     { status: 2, firstLine: "the folder of the sources was not given" },
+  );
+});
+
+test("says that the folder of the sources was not found, and exits with 2, when --sources names no folder", () => {
+  assert.deepEqual(
+    whatStopped(
+      lintStartedIn(folderWhoseMainIs("print(1)"), {
+        words: ["--sources", "nowhere"],
+      }),
+    ),
+    { status: 2, firstLine: "the folder of the sources was not found" },
   );
 });
 
@@ -220,6 +244,24 @@ test("says that swift format was not found, and exits with 2, when PATH holds sw
   const programs = [
     programNamed("git", GIT_THAT_LISTS_MAIN),
     programNamed("swiftc", "exit 0"),
+  ];
+  assert.deepEqual(
+    whatStopped(
+      lintStartedIn(folderWhoseMainIs("print(1)"), {
+        variables: {
+          PATH: programs.map((program) => dirname(program)).join(":"),
+        },
+      }),
+    ),
+    { status: 2, firstLine: "swift format was not found" },
+  );
+});
+
+test("says that swift format was not found, and exits with 2, when the swift of PATH starts no format", () => {
+  const programs = [
+    programNamed("git", GIT_THAT_LISTS_MAIN),
+    programNamed("swiftc", "exit 0"),
+    programNamed("swift", "exit 2"),
   ];
   assert.deepEqual(
     whatStopped(
@@ -314,13 +356,7 @@ test("the formatter: a forced value, a forced try, a forced cast and an implicit
     ),
   );
   assert.deepEqual(
-    {
-      status,
-      rules: Array.from(
-        output.matchAll(RULE_OF_THE_FORMATTER),
-        (fault) => `${fault[1]} ${fault[2]}`,
-      ).toSorted(),
-    },
+    { status, rules: rulesOfTheFormatterIn(output) },
     {
       status: 1,
       rules: [
@@ -365,19 +401,38 @@ test("the formatter: a settings file of the folder that turns the rules off chan
   });
 });
 
-test("the settings of the formatter hold their version and the three rules, each turned on, and no other key", () => {
-  assert.equal(
-    readFileSync(settings, "utf8"),
-    text(
-      "{",
-      '  "version": 1,',
-      '  "rules": {',
-      '    "NeverForceUnwrap": true,',
-      '    "NeverUseForceTry": true,',
-      '    "NeverUseImplicitlyUnwrappedOptionals": true',
-      "  }",
-      "}",
-    ),
+test("the formatter: a rule of its defaults that the settings do not turn on by themselves, such as the one on a name with an underscore, is kept", () => {
+  const { status, output } = lintStartedIn(
+    folderWhoseMainIs("let unit_price = 2", "print(unit_price)"),
+  );
+  assert.deepEqual(
+    { status, rules: rulesOfTheFormatterIn(output) },
+    { status: 1, rules: ["1 AlwaysUseLowerCamelCase"] },
+  );
+});
+
+const rulesForm = z.record(z.string(), z.boolean());
+
+test("the settings of the formatter hold their version and each rule of the defaults of swift format, with the three rules turned on, and no other key", () => {
+  const defaults = spawnSync("swift", ["format", "dump-configuration"], {
+    cwd: tmpdir(),
+    encoding: "utf8",
+  });
+  assert.deepEqual(
+    z
+      .strictObject({ version: z.number(), rules: rulesForm })
+      .parse(JSON.parse(readFileSync(settings, "utf8"))),
+    {
+      version: 1,
+      rules: {
+        ...z
+          .looseObject({ rules: rulesForm })
+          .parse(JSON.parse(defaults.stdout)).rules,
+        NeverForceUnwrap: true,
+        NeverUseForceTry: true,
+        NeverUseImplicitlyUnwrappedOptionals: true,
+      },
+    },
   );
 });
 

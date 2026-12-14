@@ -20,6 +20,9 @@ const { values: options } = parseArgs({
 });
 
 function swiftFilesNotIgnoredIn(folder: string) {
+  if (!existsSync(folder)) {
+    throw new Error("the folder of the sources was not found");
+  }
   const listing = spawnSync(
     "git",
     ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
@@ -34,16 +37,24 @@ function swiftFilesNotIgnoredIn(folder: string) {
     .toSorted();
 }
 
-function statusOf(name: string, words: string[], folder: string) {
-  const [program, ...first] = name.split(" ");
-  const run = spawnSync(program, [...first, ...words], {
+const TOOLS = ["swiftc", "swift format"];
+
+function refuseToStartWithout(tool: string) {
+  const [program, ...first] = tool.split(" ");
+  const version = spawnSync(program, [...first, "--version"], {
+    stdio: "ignore",
+  });
+  if (version.status !== 0) {
+    throw new Error(`${tool} was not found`);
+  }
+}
+
+function statusOf(tool: string, words: string[], folder: string) {
+  const [program, ...first] = tool.split(" ");
+  return spawnSync(program, [...first, ...words], {
     cwd: folder,
     stdio: "inherit",
-  });
-  if (run.error !== undefined) {
-    throw new Error(`${name} was not found\n${run.error.message}`);
-  }
-  return run.status;
+  }).status;
 }
 
 function faultsOfTheTextOf(files: string[], folder: string) {
@@ -59,6 +70,7 @@ function statusOfTheLintOf(folder: string) {
   if (files.length === 0) {
     throw new Error("the folder holds no Swift file");
   }
+  TOOLS.forEach(refuseToStartWithout);
   const target =
     options.target === undefined ? [] : ["-target", options.target];
   const statuses = [

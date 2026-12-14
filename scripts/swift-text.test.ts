@@ -134,6 +134,37 @@ test("a comment: one after a closing bracket that nothing opened is read", () =>
   assert.deepEqual(commentLinesOfSwift(text(")", "// after")), [2]);
 });
 
+test("a comment: one between the two parts of a form is passed over", () => {
+  assert.deepEqual(formsOf("_ /* dropped */ = load()"), [`1 ${DROPPED_VALUE}`]);
+});
+
+test("a literal: the code after its end is read, at its line", () => {
+  assert.deepEqual(
+    formsOf(
+      "let pattern = #/a+/#",
+      "let wide = ##/ a /# b /##",
+      'let words = "one"',
+      "let price = try? load()",
+    ),
+    [`4 ${DROPPED_FAILURE}`],
+  );
+});
+
+test("the end of the text: a word that starts a form and a list that nothing closes are read to that end", () => {
+  assert.deepEqual(
+    [
+      formsOf("class"),
+      formsOf("macro"),
+      formsOf("func open() throws(any Problem"),
+      formsOf("func area(_ a: Int, _ b: Int, _ c: Int, _ d: Int"),
+      formsOf(
+        "func keep(_ a: Dictionary<String, _ b: Int, _ c: Int, _ d: Int) {}",
+      ),
+    ],
+    [[], [], [`1 ${FAILURE_WITHOUT_KINDS}`], [], []],
+  );
+});
+
 test("a dropped failure or value: try?, @discardableResult and an assignment to an underscore, with let or without", () => {
   assert.deepEqual(
     formsOf(
@@ -203,10 +234,21 @@ test("a call that ends the program: not a member of a value with one of those na
     formsOf(
       ".abort()",
       "session.exit()",
+      "oldSession.exit()",
       "make().exit()",
       "if case .exit(let code) = step {}",
       "func assertion() -> Bool { true }",
       "let abort = true",
+    ),
+    [],
+  );
+});
+
+test("a call that ends the program: not the declaration of a case or of a function with one of those names", () => {
+  assert.deepEqual(
+    formsOf(
+      "enum Step { case exit(Int32) }",
+      "func assert(_ holds: Bool) -> Bool { holds }",
     ),
     [],
   );
@@ -241,6 +283,13 @@ test("a mark that turns a check off: not nonisolated or unowned alone, the name 
   );
 });
 
+test("a mark that turns a check off: not unsafe as the name of a case, after case or after a dot", () => {
+  assert.deepEqual(
+    formsOf("enum Safety { case unsafe }", "let mode = Safety.unsafe"),
+    [],
+  );
+});
+
 test("a failure without its kinds: throws without a type, rethrows, throws of Error or of a type after any, and such a typealias", () => {
   const lines = [
     "func load() throws -> Int { 1 }",
@@ -252,6 +301,7 @@ test("a failure without its kinds: throws without a type, rethrows, throws of Er
     "func each(_ work: () throws(Failure) -> Void) rethrows {}",
     "typealias Failure = any Error",
     "typealias Failure = Error",
+    "typealias Problems = any Problem",
   ];
   assert.deepEqual(
     formsOf(...lines),
@@ -269,8 +319,26 @@ test("a failure without its kinds: not throws of a type of the program, a case t
       "typealias Pair<Part> = (Part, Part)",
       "typealias Rows = [Row]",
       "let failure: any Error",
+      "let shown = failure as any Error",
     ),
     [],
+  );
+});
+
+test("a failure without its kinds: not a type of the program whose last name is Error, in throws or in a typealias", () => {
+  assert.deepEqual(
+    formsOf(
+      "func parse() throws(Parser.Error) {}",
+      "typealias Problem = Parser.Error",
+    ),
+    [],
+  );
+});
+
+test("a failure without its kinds: a typealias whose type starts on the next line is read at that line, and reported at its own", () => {
+  assert.deepEqual(
+    formsOf("typealias Failure =", "  any Error", "let one = 1"),
+    [`1 ${FAILURE_WITHOUT_KINDS}`],
   );
 });
 
@@ -312,8 +380,16 @@ test("a class that is not final: a class whose line holds no final before it", (
     "class Counter {}",
     "public class Counter {}",
     "open class Counter { final func count() {} }",
+    "class Reader: Base {}",
+    "class Box<Part> {}",
   ];
   assert.deepEqual(formsOf(...lines), everyLineWith(CLASS_NOT_FINAL, lines));
+});
+
+test("a class that is not final: a final on the line before it is not its own", () => {
+  assert.deepEqual(formsOf("final class One {}", "class Two {}"), [
+    `2 ${CLASS_NOT_FINAL}`,
+  ]);
 });
 
 test("a class that is not final: not a final class, a member of the type, or a protocol held to classes", () => {
@@ -327,6 +403,20 @@ test("a class that is not final: not a final class, a member of the type, or a p
       "}",
       "final public class Third {}",
       "protocol Shared: class {}",
+    ),
+    [],
+  );
+});
+
+test("a class that is not final: not the word class where no class is declared, before a member with a modifier, before a subscript with a list of types, or after a dot", () => {
+  assert.deepEqual(
+    formsOf(
+      "final class Panel: NSView {",
+      '  class override var name: String { "" }',
+      "  class subscript<Part>(of part: Part) -> Part { part }",
+      "  let kind: Kind = .class",
+      "  let next: Kind",
+      "}",
     ),
     [],
   );
@@ -376,6 +466,7 @@ test("code that its place of use does not show: a macro, the four attributes, ca
     "infix operator <>",
     "prefix operator +++",
     "postfix operator +++",
+    "macro made<Value>(_ value: Value) -> Value = #externalMacro(module: Made, type: Maker)",
     "var total = 0 { willSet { print(newValue) } }",
     "var count = 0 { didSet { print(oldValue) } }",
   ];
@@ -397,6 +488,25 @@ test("code that its place of use does not show: not an operator of the standard 
   );
 });
 
+test("code that its place of use does not show: not a case named macro before another case, or a value named macro before a bracket", () => {
+  assert.deepEqual(
+    formsOf(
+      "enum Kind {",
+      "  case macro",
+      "  case function",
+      "}",
+      "let sum = macro + (other)",
+    ),
+    [],
+  );
+});
+
+test("code that runs beside its caller: one of the words as the name of a property", () => {
+  assert.deepEqual(formsOf("let lead = movie.actor"), [
+    `1 ${BESIDE_ITS_CALLER}`,
+  ]);
+});
+
 test("more than three parameters: a function, an initializer, a subscript and a closure, at the line where the list starts", () => {
   const lines = [
     "func area(_ a: Int, _ b: Int, _ c: Int, _ d: Int) -> Int { a }",
@@ -411,6 +521,9 @@ test("more than three parameters: a function, an initializer, a subscript and a 
     "func pick<First, Second>(_ a: First, _ b: Second, _ c: Int, _ d: Int) {}",
     "func choose(_ a: Bool = low < high, _ b: Int, _ c: Int, _ d: Int) {}",
     "init?(a: Int, b: Int, c: Int, d: Int) {}",
+    "func keep(_ a: [Int], _ b: Int, _ c: Int, _ d: Int) {}",
+    "func call(_ a: () -> Int = { 1 }, _ b: Int, _ c: Int, _ d: Int) {}",
+    "func nest(_ a: Dictionary<String, Array<Int>>, _ b: Pair<(Int) -> Int, Int>, _ c: Int, _ d: Int) {}",
   ];
   assert.deepEqual(formsOf(...lines), everyLineWith(PARAMETERS, lines));
 });
@@ -478,6 +591,7 @@ test("more than three parameters: a type with four parts and a block that is no 
       "func assign() { (a, b, c, d) = quad; for row in rows {} }",
       "func visit() { (a, b, c, d).forEach { part in print(part) } }",
       "var quad: Quad { (a, b, c, d) }",
+      "let quad = { a, b, c, d }",
       "for row in rows {}",
     ),
     [],
@@ -510,9 +624,20 @@ test("a literal or a comment: the characters of a form inside one are not read",
       "  fatalError()",
       '  """',
       String.raw`let raw = #"a "quoted" try? and \(Any.self)"#`,
+      String.raw`let escaped = #"a \#n try? b"#`,
       'let pattern = #/try?"/#',
       "let one = 1 // didSet",
       "/* outer /* inner */ Any */",
+    ),
+    [],
+  );
+});
+
+test("a literal: its text at its start and after an interpolation is not read as a name", () => {
+  assert.deepEqual(
+    formsOf(
+      'let cost = "$30 and $3"',
+      String.raw`let shown = "\(count)Dispatched \(price)$30 \(name)ExpressibleByNothing \(thread)pthread_note"`,
     ),
     [],
   );
@@ -526,12 +651,16 @@ test("an interpolation: a form inside one is read, also inside a string literal 
     String.raw`  price: \(try? price())`,
     '  """',
     String.raw`let raw = #"price: \#(try? price())"#`,
+    String.raw`let sum = "\((first) + (try? second()))"`,
+    String.raw`let name = "name: \(names["first"] ?? fatalError())"`,
   ];
   assert.deepEqual(formsOf(...lines), [
     `1 ${DROPPED_FAILURE}`,
     `2 ${DROPPED_FAILURE}`,
     `4 ${DROPPED_FAILURE}`,
     `6 ${DROPPED_FAILURE}`,
+    `7 ${DROPPED_FAILURE}`,
+    `8 ${END_OF_THE_PROGRAM}`,
   ]);
 });
 

@@ -5,10 +5,10 @@ const LINE_COMMENT = /\/\/[^\n]*/y;
 const BLOCK_COMMENT_EDGE = /\/\*|\*\//g;
 const OPENER_OF_A_PATTERN = /(#+)\//y;
 const OPENER_OF_A_STRING = /(#*)("""|")/y;
-const WORD = /`[^`\n]+`|[\p{XID_Start}_$][\p{XID_Continue}$]*|\d\w*/uy;
+const WORD = /`[^`\n]+`|[\p{XID_Start}_$]\p{XID_Continue}*/uy;
 
 interface Piece {
-  kind: "comment" | "literal" | "word" | "mark";
+  kind?: "comment" | "word";
   start: number;
   end: number;
 }
@@ -46,9 +46,9 @@ function endOfAPatternAt(text: string, start: number) {
   if (opener === null) {
     return undefined;
   }
-  const closer = `/${opener[1]}`;
-  const close = text.indexOf(closer, start + opener[0].length);
-  return close === -1 ? text.length : close + closer.length;
+  const closer = new RegExp(`/${opener[1]}`, "g");
+  closer.lastIndex = OPENER_OF_A_PATTERN.lastIndex;
+  return closer.exec(text) === null ? text.length : closer.lastIndex;
 }
 
 function endOfAWordAt(text: string, start: number) {
@@ -72,24 +72,19 @@ function endOfAStringAt(text: string, start: number, pieces: Piece[]) {
   edges.lastIndex = start + opener[0].length;
   for (;;) {
     const edge = edges.exec(text);
-    if (edge === null || edge[0] === "\n") {
-      const end = edge === null ? text.length : edge.index;
-      pieces.push({ kind: "literal", start: startOfThePiece, end });
-      return end;
+    if (edge === null) {
+      pieces.push({ start: startOfThePiece, end: text.length });
+      return text.length;
     }
     if (!edge[0].startsWith("\\")) {
-      pieces.push({
-        kind: "literal",
-        start: startOfThePiece,
-        end: edges.lastIndex,
-      });
+      pieces.push({ start: startOfThePiece, end: edges.lastIndex });
       return edges.lastIndex;
     }
     if (text[edges.lastIndex] === "(") {
       const open = edges.lastIndex;
       pieces.push(
-        { kind: "literal", start: startOfThePiece, end: open },
-        { kind: "mark", start: open, end: open + 1 },
+        { start: startOfThePiece, end: open },
+        { start: open, end: open + 1 },
       );
       startOfThePiece = endOfTheCodeFrom(text, open + 1, pieces);
       edges.lastIndex = startOfThePiece;
@@ -107,7 +102,7 @@ function endOfThePieceAt(text: string, start: number, pieces: Piece[]) {
   }
   const endOfAPattern = endOfAPatternAt(text, start);
   if (endOfAPattern !== undefined) {
-    pieces.push({ kind: "literal", start, end: endOfAPattern });
+    pieces.push({ start, end: endOfAPattern });
     return endOfAPattern;
   }
   const endOfAString = endOfAStringAt(text, start, pieces);
@@ -119,7 +114,7 @@ function endOfThePieceAt(text: string, start: number, pieces: Piece[]) {
     pieces.push({ kind: "word", start, end: endOfAWord });
     return endOfAWord;
   }
-  pieces.push({ kind: "mark", start, end: start + 1 });
+  pieces.push({ start, end: start + 1 });
   return start + 1;
 }
 
@@ -174,11 +169,15 @@ function is(token: Token | undefined, text: string) {
 }
 
 function isOneOf(token: Token | undefined, texts: readonly string[]) {
-  return token !== undefined && texts.includes(token.text);
+  return texts.some((text) => is(token, text));
 }
 
 function isAWord(token: Token | undefined) {
   return token?.kind === "word";
+}
+
+function isAWordThatStartsWith(token: Token, start: string) {
+  return isAWord(token) && token.text.startsWith(start);
 }
 
 const OPENING = ["(", "[", "{"];
@@ -202,10 +201,8 @@ function closeOfTheLevelFrom(code: Token[], from: number) {
 }
 
 function indexOfTheNext(code: Token[], from: number, text: string) {
-  const index = code.findIndex(
-    (token, place) => place >= from && is(token, text),
-  );
-  return index === -1 ? code.length : index;
+  const index = code.slice(from).findIndex((token) => is(token, text));
+  return index === -1 ? code.length : from + index;
 }
 
 function wordsAfterAnAt(code: Token[], names: readonly string[]) {
@@ -241,8 +238,13 @@ function startsWithACapital(token: Token | undefined) {
   return token !== undefined && NAME_WITH_A_CAPITAL.test(token.text);
 }
 
+const WORDS_BEFORE_A_NAME_THAT_IS_DECLARED = ["func", "case"];
+
 function isCalledAsAFunction(code: Token[], index: number) {
-  if (!is(code[index + 1], "(")) {
+  if (
+    !is(code[index + 1], "(") ||
+    isOneOf(code[index - 1], WORDS_BEFORE_A_NAME_THAT_IS_DECLARED)
+  ) {
     return false;
   }
   return !is(code[index - 1], ".") || startsWithACapital(code[index - 2]);
@@ -265,18 +267,28 @@ const ATTRIBUTES_THAT_TURN_A_CHECK_OFF = [
   "diagnose",
 ];
 
+const MARKS_BEFORE_THE_NAME_OF_A_CASE = ["case", "."];
+
 function marksThatTurnACheckOff(code: Token[]) {
   return code.filter(
     (token, index) =>
-      is(token, "unsafe") ||
+      (is(token, "unsafe") &&
+        !isOneOf(code[index - 1], MARKS_BEFORE_THE_NAME_OF_A_CASE)) ||
       (is(code[index - 1], "@") &&
         (isOneOf(token, ATTRIBUTES_THAT_TURN_A_CHECK_OFF) ||
           token.text.startsWith("_"))),
   );
 }
 
+const NAMES_OF_THE_FAILURE_OF_ANY_KIND = ["Error", "Swift.Error"];
+
 function isAFailureOfAnyKind(type: Token[]) {
-  return is(type[0], "any") || is(type.at(-1), "Error");
+  return (
+    is(type[0], "any") ||
+    NAMES_OF_THE_FAILURE_OF_ANY_KIND.includes(
+      type.map(({ text }) => text).join(""),
+    )
+  );
 }
 
 function typeNamedAfterThrows(code: Token[], index: number) {
@@ -284,10 +296,8 @@ function typeNamedAfterThrows(code: Token[], index: number) {
 }
 
 function typeThatAnAliasNames(code: Token[], index: number) {
-  const equals = indexOfTheNext(code, index, "=");
-  return code.filter(
-    (token, place) => place > equals && token.line === code[equals].line,
-  );
+  const afterEquals = code.slice(indexOfTheNext(code, index, "=") + 1);
+  return afterEquals.filter((token) => token.line === afterEquals[0].line);
 }
 
 function failuresWithoutKinds(code: Token[]) {
@@ -313,13 +323,12 @@ const VALUES_WITHOUT_A_TYPE = [
   "PropertyListSerialization",
 ];
 
-const MEMBERS_OF_THE_TYPE = ["func", "var", "subscript"];
+const MARKS_AFTER_THE_NAME_OF_A_CLASS = ["{", ":", "<"];
 
 function isFinal(code: Token[], index: number) {
-  return code.some(
-    (token, place) =>
-      place < index && token.line === code[index].line && is(token, "final"),
-  );
+  return code
+    .slice(0, index)
+    .some((token) => token.line === code[index].line && is(token, "final"));
 }
 
 function classesThatAreNotFinal(code: Token[]) {
@@ -327,7 +336,8 @@ function classesThatAreNotFinal(code: Token[]) {
     (token, index) =>
       is(token, "class") &&
       isAWord(code[index + 1]) &&
-      !isOneOf(code[index + 1], MEMBERS_OF_THE_TYPE) &&
+      !is(code[index + 1], "subscript") &&
+      isOneOf(code[index + 2], MARKS_AFTER_THE_NAME_OF_A_CLASS) &&
       !isFinal(code, index),
   );
 }
@@ -343,13 +353,15 @@ const WORDS_OF_CODE_BESIDE_ITS_CALLER = [
   "RunLoop",
 ];
 
-const NAME_OF_CODE_BESIDE_ITS_CALLER = /^(?:Dispatch|pthread_)/;
+const STARTS_OF_A_NAME_OF_CODE_BESIDE_ITS_CALLER = ["Dispatch", "pthread_"];
 
 function codeBesideItsCaller(code: Token[]) {
   return code.filter(
     (token) =>
       isOneOf(token, WORDS_OF_CODE_BESIDE_ITS_CALLER) ||
-      NAME_OF_CODE_BESIDE_ITS_CALLER.test(token.text),
+      STARTS_OF_A_NAME_OF_CODE_BESIDE_ITS_CALLER.some((start) =>
+        isAWordThatStartsWith(token, start),
+      ),
   );
 }
 
@@ -364,17 +376,22 @@ const WORDS_THAT_HIDE_CODE = ["callAsFunction", "willSet", "didSet"];
 
 const PLACES_OF_AN_OPERATOR = ["infix", "prefix", "postfix"];
 
+const MARKS_AFTER_THE_NAME_OF_A_MACRO = ["(", "<"];
+
 function codeThatItsPlaceOfUseDoesNotShow(code: Token[]) {
   return code.filter((token, index) => {
     if (is(token, "macro")) {
-      return isAWord(code[index + 1]);
+      return (
+        isAWord(code[index + 1]) &&
+        isOneOf(code[index + 2], MARKS_AFTER_THE_NAME_OF_A_MACRO)
+      );
     }
     if (is(token, "operator")) {
       return isOneOf(code[index - 1], PLACES_OF_AN_OPERATOR);
     }
     return (
       isOneOf(token, WORDS_THAT_HIDE_CODE) ||
-      token.text.startsWith("ExpressibleBy")
+      isAWordThatStartsWith(token, "ExpressibleBy")
     );
   });
 }
@@ -387,34 +404,39 @@ function opensAListOfTypes(code: Token[], index: number) {
   );
 }
 
-function closeOfTheListOfTypesFrom(code: Token[], open: number) {
-  let opened = 1;
-  for (let index = open + 1; index < code.length; index += 1) {
-    opened += Number(is(code[index], "<"));
-    opened -= Number(is(code[index], ">") && !is(code[index - 1], "-"));
-    if (opened === 0) {
-      return index;
+function closeOfTheListOfTypesAt(code: Token[], open: number) {
+  let opened = 0;
+  const close = code.findIndex((token, index) => {
+    if (index < open) {
+      return false;
     }
-  }
-  return code.length;
+    opened += Number(is(token, "<"));
+    opened -= Number(is(token, ">") && !is(code[index - 1], "-"));
+    return opened === 0;
+  });
+  return close === -1 ? code.length : close;
 }
 
-function partsOfTheListAt(code: Token[], open: number) {
+function commasOfTheListAt(code: Token[], open: number) {
   let commas = 0;
   let depth = 0;
   for (let index = open + 1; index < code.length; index += 1) {
     if (opensAListOfTypes(code, index)) {
-      index = closeOfTheListOfTypesFrom(code, index);
+      index = closeOfTheListOfTypesAt(code, index);
       continue;
     }
     const step = stepOfDepth(code[index]);
     if (depth + step < 0) {
-      return index === open + 1 ? 0 : commas + 1;
+      return commas;
     }
     commas += Number(depth === 0 && is(code[index], ","));
     depth += step;
   }
   return 0;
+}
+
+function holdsMoreThanThreeParts(code: Token[], open: number) {
+  return commasOfTheListAt(code, open) > 2;
 }
 
 const DECLARATIONS_AFTER_A_DOT_OR_NOT = ["init", "subscript"];
@@ -433,7 +455,7 @@ function listsOfMoreThanThreeDeclaredParameters(code: Token[]) {
       return [];
     }
     const open = indexOfTheNext(code, index, "(");
-    return partsOfTheListAt(code, open) > 3 ? [code[open]] : [];
+    return holdsMoreThanThreeParts(code, open) ? [code[open]] : [];
   });
 }
 
@@ -447,46 +469,43 @@ function startOfTheParametersOfABlock(code: Token[], open: number) {
     : start;
 }
 
-const MARKS_THAT_NO_HEAD_OF_A_CLOSURE_HOLDS = ["{", "}", "="];
+const ENDS_OF_WHERE_THE_HEAD_OF_A_CLOSURE_MAY_BE = ["{", "}", "=", "in"];
 
 function isFollowedByIn(code: Token[], from: number) {
-  for (let index = from; index < code.length; index += 1) {
-    if (isOneOf(code[index], MARKS_THAT_NO_HEAD_OF_A_CLOSURE_HOLDS)) {
-      return false;
-    }
-    if (is(code[index], "in")) {
-      return true;
-    }
-  }
-  return false;
+  const end = code
+    .slice(from)
+    .find((token) =>
+      isOneOf(token, ENDS_OF_WHERE_THE_HEAD_OF_A_CLOSURE_MAY_BE),
+    );
+  return is(end, "in");
 }
 
-function namesBeforeIn(code: Token[], start: number) {
+function namesMoreThanThreeParametersBeforeIn(code: Token[], start: number) {
   let names = 0;
   let index = start;
   while (isAWord(code[index]) && is(code[index + 1], ",")) {
     names += 1;
     index += 2;
   }
-  return isAWord(code[index]) && is(code[index + 1], "in") ? names + 1 : 0;
+  return names > 2 && is(code[index + 1], "in");
 }
 
-function parametersOfTheBlockAt(code: Token[], open: number) {
+function takesMoreThanThreeParameters(code: Token[], open: number) {
   const start = startOfTheParametersOfABlock(code, open);
   if (!is(code[start], "(")) {
-    return namesBeforeIn(code, start);
+    return namesMoreThanThreeParametersBeforeIn(code, start);
   }
   const close = closeOfTheLevelFrom(code, start + 1);
-  return isFollowedByIn(code, close + 1) ? partsOfTheListAt(code, start) : 0;
+  return isFollowedByIn(code, close) && holdsMoreThanThreeParts(code, start);
 }
 
-const FOURTH_PARAMETER_WITHOUT_A_NAME = /^\$(?:[3-9]|\d{2,})$/;
+const FOURTH_PARAMETER_WITHOUT_A_NAME = /\$(?:[3-9]|\d\d)/;
 
 function closuresWithMoreThanThreeParameters(code: Token[]) {
   return code.filter(
     (token, index) =>
-      FOURTH_PARAMETER_WITHOUT_A_NAME.test(token.text) ||
-      (is(token, "{") && parametersOfTheBlockAt(code, index) > 3),
+      (isAWord(token) && FOURTH_PARAMETER_WITHOUT_A_NAME.test(token.text)) ||
+      (is(token, "{") && takesMoreThanThreeParameters(code, index)),
   );
 }
 
