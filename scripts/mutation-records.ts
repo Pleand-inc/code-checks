@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import type { Entry } from "code-checks/parts/forms";
+import { type Entry, entryForm } from "code-checks/parts/forms";
 import type { Part } from "code-checks/scripts/mutation-facts";
 import { filesReachedBy } from "code-checks/scripts/tests-of-files";
 import * as z from "zod";
@@ -21,6 +21,7 @@ export const recordOfARun = z.object({
   node: z.string(),
   stryker: z.string(),
   hashes: z.record(z.string(), z.string()),
+  stays: entryForm.shape.stays,
 });
 
 export type RecordOfARun = z.infer<typeof recordOfARun>;
@@ -41,8 +42,11 @@ function fileOfTheRecord(root: string, path: string) {
   return join(root, FOLDER_OF_THE_RECORDS, `${path}.json`);
 }
 
-export function recordOf(root: string, path: string) {
-  return parsedIn(fileOfTheRecord(root, path), recordOfARun);
+function recordOf(root: string, { path, stays }: Entry) {
+  const kept = parsedIn(fileOfTheRecord(root, path), recordOfARun);
+  return kept !== undefined && isDeepStrictEqual(kept.stays, stays)
+    ? kept
+    : undefined;
 }
 
 export function keepRecordIn(root: string, record: RecordOfARun) {
@@ -113,7 +117,7 @@ function versionsOf(record: RecordOfARun | undefined, now: Versions) {
 }
 
 export function standingOf(root: string, entry: Entry, now: Versions) {
-  const record = recordOf(root, entry.path);
+  const record = recordOf(root, entry);
   const hashes = hashesOf(root, watchedFilesOf(root, entry));
   return {
     record,

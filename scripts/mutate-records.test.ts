@@ -10,10 +10,13 @@ import {
   CODE_CHECKS,
   COMMAND,
   committedIn,
+  FILES_THAT_STRYKER_WRITES,
+  filesOfTheList,
   MANIFEST,
   mutatedNamesOf,
   PACKAGE_OF_STRYKER,
   PART_A,
+  PART_B,
   recordedRunIn,
   recordIn,
   repositoryOfTheCheck,
@@ -73,7 +76,104 @@ test("a run that StrykerJS ended with 0 keeps a record of its part with the comm
         .toSorted(([one], [other]) => one.localeCompare(other))
         .map(([file, text]) => [file, hashOf(text)]),
     ),
+    stays: [],
   });
+});
+
+const ENCODING = { code: '"a-repository/scripts/c"', kind: "S-1" };
+
+const NARROWING = { code: "x = 1", kind: "S-2" };
+
+const RECORD_OF_A = "reports/mutation/runs/scripts/a.ts.json";
+
+type Stays = (typeof ENCODING)[];
+
+function listWith(stays: Stays, summary = PART_A.summary) {
+  return filesOfTheList([{ ...PART_A, summary, stays }, PART_B]);
+}
+
+function repositoryWithARecordUnder(stays: Stays) {
+  const root = repositoryOfTheCheck({ ...WATCHED_FILES, ...listWith(stays) });
+  recordedRunIn(root, "scripts/a.ts");
+  return root;
+}
+
+function checkOfARangeAfter(root: string, files: Record<string, string>) {
+  writeFilesIn(root, files);
+  return checkIn(root, ["--mutate", "scripts/a.ts:2-2"]);
+}
+
+test("the record of a part whose entry names two mutants that stay holds the two with their code and their kind in the order of the entry", () => {
+  const root = repositoryWithARecordUnder([NARROWING, ENCODING]);
+  assert.deepEqual(recordIn(root, "scripts/a.ts")?.stays, [
+    NARROWING,
+    ENCODING,
+  ]);
+});
+
+test("the record of a part whose entry names no mutant that stays holds an empty list, and the next check keeps the part out by M-4", () => {
+  const root = repositoryWithARecord();
+  assert.deepEqual(recordIn(root, "scripts/a.ts")?.stays, []);
+  const check = checkIn(root, ["--mutate", "scripts/a.ts"]);
+  assert.match(check.stdout, /^kept out by M-4, /);
+  assert.equal(check.started(), false);
+});
+
+test("a mutant that stays written into the entry while StrykerJS runs is not in the record of that run, and the next check runs the part", () => {
+  const root = repositoryOfTheCheck({
+    ...WATCHED_FILES,
+    [FILES_THAT_STRYKER_WRITES]: JSON.stringify(listWith([ENCODING])),
+  });
+  recordedRunIn(root, "scripts/a.ts");
+  assert.deepEqual(recordIn(root, "scripts/a.ts")?.stays, []);
+  assert.equal(checkIn(root, ["--mutate", "scripts/a.ts"]).started(), true);
+});
+
+for (const [what, now] of [
+  ["names a mutant that stays more", [ENCODING, NARROWING]],
+  ["names a mutant that stays fewer", []],
+  ["gives another kind for the code of one", [{ ...ENCODING, kind: "S-2" }]],
+] as const) {
+  test(`a part whose entry ${what} than its record is not kept out, and a range that names it gives StrykerJS its whole file`, () => {
+    const root = repositoryWithARecordUnder([ENCODING]);
+    const check = checkOfARangeAfter(root, listWith([...now]));
+    assert.equal(check.status, 0, check.stderr);
+    assert.doesNotMatch(check.stdout, /kept out/);
+    assert.equal(mutatedNamesOf(check), "scripts/a.ts");
+  });
+}
+
+test("a part whose entry names the mutants that stay of its record in another order runs on its whole file", () => {
+  const root = repositoryWithARecordUnder([ENCODING, NARROWING]);
+  assert.equal(
+    mutatedNamesOf(checkOfARangeAfter(root, listWith([NARROWING, ENCODING]))),
+    "scripts/a.ts",
+  );
+});
+
+test("a file of a record that holds no list of mutants that stay is no record, and the part runs on its whole file", () => {
+  const root = repositoryWithARecord();
+  const withoutTheList = JSON.stringify({
+    ...recordIn(root, "scripts/a.ts"),
+    stays: undefined,
+  });
+  assert.equal(
+    mutatedNamesOf(checkOfARangeAfter(root, { [RECORD_OF_A]: withoutTheList })),
+    "scripts/a.ts",
+  );
+});
+
+test("a part whose entry was reworded in its summary and names the mutants that stay of its record is named with the commit of the record and M-4, and is not run", () => {
+  const root = repositoryWithARecordUnder([ENCODING]);
+  const check = checkOfARangeAfter(
+    root,
+    listWith([ENCODING], "A part, in other words."),
+  );
+  assert.equal(
+    check.stdout,
+    `kept out by M-4, nothing that it watches changed since ${headIn(root)}: scripts/a.ts\nno part is left to run\n`,
+  );
+  assert.equal(check.started(), false);
 });
 
 test("a part with a record of which no watched file and no version changed stands as one record, unchanged and the same versions", () => {

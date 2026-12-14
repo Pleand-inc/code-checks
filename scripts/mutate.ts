@@ -266,6 +266,7 @@ function keepTheRecordsOf(running: PartThatTheCheckRuns[]) {
       node: now.node,
       stryker: now.stryker,
       hashes: part.standing.hashes,
+      stays: part.entry.stays,
     });
   }
 }
