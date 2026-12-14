@@ -73,7 +73,6 @@ function endOfAStringAt(text: string, start: number, pieces: Piece[]) {
   for (;;) {
     const edge = edges.exec(text);
     if (edge === null) {
-      pieces.push({ start: startOfThePiece, end: text.length });
       return text.length;
     }
     if (!edge[0].startsWith("\\")) {

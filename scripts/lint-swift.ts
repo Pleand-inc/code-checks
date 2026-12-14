@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -20,7 +20,7 @@ const { values: options } = parseArgs({
 });
 
 function swiftFilesNotIgnoredIn(folder: string) {
-  if (!existsSync(folder)) {
+  if (statSync(folder, { throwIfNoEntry: false })?.isDirectory() !== true) {
     throw new Error("the folder of the sources was not found");
   }
   const listing = spawnSync(
@@ -41,9 +41,7 @@ const TOOLS = ["swiftc", "swift format"];
 
 function refuseToStartWithout(tool: string) {
   const [program, ...first] = tool.split(" ");
-  const version = spawnSync(program, [...first, "--version"], {
-    stdio: "ignore",
-  });
+  const version = spawnSync(program, [...first, "--version"]);
   if (version.status !== 0) {
     throw new Error(`${tool} was not found`);
   }

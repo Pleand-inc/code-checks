@@ -129,19 +129,23 @@ test("prints a fault of the text, a fault of the compiler and a fault of the for
   );
 });
 
-test("prints a fault of the text with its file, its line and its form, and exits with 1, when the two tools find none", () => {
+test("prints each fault of the text on a line of its own, with its file, its line and its form, and exits with 1, when the two tools find none", () => {
   const { status, output } = lintStartedIn(
     folderWhoseMainIs(
       ...LINES_OF_DOUBLED,
       "print(doubled(2))",
       "_ = doubled(3)",
+      "_ = doubled(4)",
     ),
   );
   assert.deepEqual(
     { status, output },
     {
       status: 1,
-      output: "main.swift:5: a value dropped into an underscore\n",
+      output: text(
+        "main.swift:5: a value dropped into an underscore",
+        "main.swift:6: a value dropped into an underscore",
+      ),
     },
   );
 });
@@ -198,14 +202,20 @@ test("says that the folder of the sources was not given, and exits with 2, when 
   );
 });
 
-test("says that the folder of the sources was not found, and exits with 2, when --sources names no folder", () => {
+test("says that the folder of the sources was not found, and exits with 2, when --sources names nothing that is there or names a file", () => {
+  const notFound = {
+    status: 2,
+    firstLine: "the folder of the sources was not found",
+  };
   assert.deepEqual(
-    whatStopped(
-      lintStartedIn(folderWhoseMainIs("print(1)"), {
-        words: ["--sources", "nowhere"],
-      }),
+    ["nowhere", "main.swift"].map((sources) =>
+      whatStopped(
+        lintStartedIn(folderWhoseMainIs("print(1)"), {
+          words: ["--sources", sources],
+        }),
+      ),
     ),
-    { status: 2, firstLine: "the folder of the sources was not found" },
+    [notFound, notFound],
   );
 });
 

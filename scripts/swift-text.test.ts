@@ -160,8 +160,9 @@ test("the end of the text: a word that starts a form and a list that nothing clo
       formsOf(
         "func keep(_ a: Dictionary<String, _ b: Int, _ c: Int, _ d: Int) {}",
       ),
+      formsOf("{ func a, b, c, d }"),
     ],
-    [[], [], [`1 ${FAILURE_WITHOUT_KINDS}`], [], []],
+    [[], [], [`1 ${FAILURE_WITHOUT_KINDS}`], [], [], []],
   );
 });
 
@@ -298,10 +299,10 @@ test("a failure without its kinds: throws without a type, rethrows, throws of Er
     "func close() throws(Error) {}",
     "func read() throws(Swift.Error) {}",
     "func write() throws(any Problem) {}",
-    "func each(_ work: () throws(Failure) -> Void) rethrows {}",
     "typealias Failure = any Error",
     "typealias Failure = Error",
     "typealias Problems = any Problem",
+    "func each(_ work: () throws(Failure) -> Void) rethrows {}",
   ];
   assert.deepEqual(
     formsOf(...lines),
@@ -353,6 +354,7 @@ test("a value without its type: Any, AnyObject, AnyHashable and the two readers 
   const lines = [
     "let fields: [String: Any] = [:]",
     "let object = value as AnyObject",
+    "protocol Shared: AnyObject {}",
     "let key: AnyHashable = 1",
     "let read = JSONSerialization.jsonObject(with: data)",
     "let list = PropertyListSerialization.propertyList(from: data)",
@@ -590,8 +592,8 @@ test("more than three parameters: a type with four parts and a block that is no 
       "}",
       "func assign() { (a, b, c, d) = quad; for row in rows {} }",
       "func visit() { (a, b, c, d).forEach { part in print(part) } }",
-      "var quad: Quad { (a, b, c, d) }",
       "let quad = { a, b, c, d }",
+      "var quad: Quad { (a, b, c, d) }",
       "for row in rows {}",
     ),
     [],

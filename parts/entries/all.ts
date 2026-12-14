@@ -90,7 +90,7 @@ export const entries = [
       "Gives the comment syntax of a file from its path, and the numbers of the lines where a comment starts in a text of that syntax; the lines of a Rust file and of a Swift file come from the reading of the text of that language.",
     owns: ["scripts/comment-lines.test.ts"],
     waits: [],
-    stays: [],
+    stays: [{ code: 'line.replaceAll(INLINE_CODE, "")', kind: "S-5" }],
     from: [],
   },
   {
