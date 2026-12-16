@@ -16,6 +16,7 @@ const valueOfAVariable = z
   .transform((value) => (value === "" ? undefined : value));
 
 const variablesOfARun = z.object({
+  CLAUDE_CODE_SESSION_ID: valueOfAVariable,
   MACHINE_ROOM_LEDGER: valueOfAVariable,
   MACHINE_ROOM_HELD: valueOfAVariable.pipe(
     z
@@ -72,6 +73,7 @@ export function variablesOfTheRoom(environment: NodeJS.ProcessEnv) {
       read.data.MACHINE_ROOM_LEDGER ??
       join(homedir(), ".local", "state", "machine-room"),
     held: read.data.MACHINE_ROOM_HELD,
+    session: read.data.CLAUDE_CODE_SESSION_ID,
     minutesOfAWait: read.data.MACHINE_ROOM_WAIT_MINUTES,
   };
 }

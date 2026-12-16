@@ -425,6 +425,26 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/room-entries.ts",
+    layer: "L",
+    summary:
+      "Reads, writes and removes the entries of a ledger, and gives the names of the files of a folder.",
+    owns: ["scripts/room-entries.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/room-lines.ts",
+    layer: "L",
+    summary:
+      "Adds the line of a command that ended to the file of its day in a ledger, and removes the files of more than 31 days before.",
+    owns: ["scripts/room-lines.test.ts", "scripts/lines-of-the-room.test.ts"],
+    waits: [],
+    stays: [{ code: "catch {\n    return;\n  }", kind: "S-6" }],
+    from: [],
+  },
+  {
     path: "scripts/room-lock.ts",
     layer: "L",
     summary:
@@ -456,6 +476,20 @@ export const entries = [
       },
     ],
     stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/room-settings.ts",
+    layer: "L",
+    summary:
+      "Reads the variables of the environment and the settings of a ledger that the scripts of the room follow, and refuses what is not of their form.",
+    owns: ["scripts/room-settings.test.ts"],
+    waits: [],
+    stays: [
+      { code: "word === undefined", kind: "S-2" },
+      { code: 'issue.path.join(".")', kind: "S-5" },
+      { code: 'readFileSync(file, "utf8")', kind: "S-1" },
+    ],
     from: [],
   },
   {
@@ -531,6 +565,7 @@ export const entries = [
     owns: [
       "scripts/when-the-machine-has-room.test.ts",
       "scripts/waiting-for-room.test.ts",
+      "scripts/lines-of-the-room.test.ts",
     ],
     waits: [
       {
