@@ -38,18 +38,25 @@ test("without its variables the ledger is under the home folder, nothing is held
   assert.deepEqual(variablesOfTheRoom({}), {
     ledger: join(homedir(), ".local", "state", "machine-room"),
     held: undefined,
+    session: undefined,
     minutesOfAWait: 60,
   });
 });
 
-test("the variables give the ledger, the count that is held and the minutes of a wait", () => {
+test("the variables give the ledger, the count that is held, the session and the minutes of a wait", () => {
   assert.deepEqual(
     variablesOfTheRoom({
       MACHINE_ROOM_LEDGER: "/a/ledger",
       MACHINE_ROOM_HELD: "8",
-      MACHINE_ROOM_WAIT_MINUTES: "0.5",
+      CLAUDE_CODE_SESSION_ID: "s-1",
+      MACHINE_ROOM_WAIT_MINUTES: "0.25",
     }),
-    { ledger: "/a/ledger", held: 8, minutesOfAWait: 0.5 },
+    {
+      ledger: "/a/ledger",
+      held: 8,
+      session: "s-1",
+      minutesOfAWait: 0.25,
+    },
   );
 });
 
@@ -65,6 +72,7 @@ test("an empty value of a variable counts as no value", () => {
     variablesOfTheRoom({
       MACHINE_ROOM_LEDGER: "",
       MACHINE_ROOM_HELD: "",
+      CLAUDE_CODE_SESSION_ID: "",
       MACHINE_ROOM_WAIT_MINUTES: "",
     }),
     variablesOfTheRoom({}),

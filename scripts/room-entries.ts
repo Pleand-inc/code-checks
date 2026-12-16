@@ -31,9 +31,9 @@ export interface NumberedEntry {
   entry: Entry;
 }
 
-function namesIn(ledger: string) {
+export function namesIn(folder: string) {
   try {
-    return readdirSync(ledger);
+    return readdirSync(folder);
   } catch {
     return [];
   }

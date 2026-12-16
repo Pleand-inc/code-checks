@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 
 import { askIn, leaveIn, lookIn } from "code-checks/scripts/room-ledger";
+import { addLineIn } from "code-checks/scripts/room-lines";
 import { stopWaitingForTheLock } from "code-checks/scripts/room-lock";
 import { startOfThisProcess } from "code-checks/scripts/room-processes";
 import {
@@ -100,7 +101,7 @@ function machineOf(settings: Settings, busyCores: number) {
 
 async function statusAfterTheWaitFor(
   asking: Asking,
-  { ledger, minutesOfAWait }: ReturnType<typeof variablesOfTheRoom>,
+  { ledger, session, minutesOfAWait }: ReturnType<typeof variablesOfTheRoom>,
 ) {
   const settings = settingsIn(ledger);
   if (asking.processes > settings.limit) {
@@ -138,6 +139,7 @@ async function statusAfterTheWaitFor(
     }
   }
   mkdirSync(ledger, { recursive: true });
+  const asked = new Date().toISOString();
   const number = await askIn(ledger, {
     version: 1,
     pid: process.pid,
@@ -145,8 +147,9 @@ async function statusAfterTheWaitFor(
     processes: asking.processes,
     folder: process.cwd(),
     command: [asking.command, ...asking.words],
-    asked: new Date().toISOString(),
+    asked,
   });
+  let started: string | undefined;
   try {
     const standing = await lastStandingOf(number);
     interruption.signal.throwIfAborted();
@@ -154,8 +157,18 @@ async function statusAfterTheWaitFor(
       console.error(lineOfGivingUp(standing, minutesOfAWait));
       return STATUS_WITHOUT_ROOM;
     }
+    started = new Date().toISOString();
     return await statusOf(asking);
   } finally {
+    if (session !== undefined) {
+      addLineIn(ledger, {
+        version: 1,
+        session,
+        asked,
+        started,
+        ended: new Date().toISOString(),
+      });
+    }
     await leaveIn(ledger, number).catch((error: unknown) => {
       if (!interruption.signal.aborted) {
         console.error(String(error));

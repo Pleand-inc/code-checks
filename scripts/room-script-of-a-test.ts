@@ -55,6 +55,7 @@ export function environmentOf(ledger: string, more: NodeJS.ProcessEnv = {}) {
     MACHINE_ROOM_LEDGER: ledger,
     MACHINE_ROOM_HELD: "",
     MACHINE_ROOM_WAIT_MINUTES: "",
+    CLAUDE_CODE_SESSION_ID: "",
     ...more,
   };
 }
