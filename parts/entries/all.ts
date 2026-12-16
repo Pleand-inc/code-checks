@@ -175,7 +175,7 @@ export const entries = [
     path: "scripts/lint-rust.ts",
     layer: "E",
     summary:
-      "The command of the lint of Rust, which asks cargo for the manifest of the package or the workspace, runs Clippy on every target of it with the levels and the settings of rust/, reads the Rust files, the manifests and the settings files that git lists under the folder of that manifest and in .cargo/ of the folders above it, and prints the faults of both.",
+      "The command of the lint of Rust, which asks cargo for the manifest of the package or the workspace, runs Clippy on every target of it with the levels and the settings of rust/, without the level of an index when --allow-index asks for that, reads the Rust files, the manifests and the settings files that git lists under the folder of that manifest and in .cargo/ of the folders above it, and prints the faults of both.",
     owns: ["scripts/lint-rust.test.ts"],
     waits: [
       {

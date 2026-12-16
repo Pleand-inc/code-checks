@@ -27,6 +27,20 @@ test("the levels: each level becomes its flag before its lint, in the order of t
   );
 });
 
+test("the levels: a lint that is left out gets no flag, and the others keep theirs", () => {
+  assert.deepEqual(
+    argumentsOfTheLevels(
+      JSON.stringify([
+        { lint: "unsafe_code", level: "forbid" },
+        { lint: "clippy::indexing_slicing", level: "forbid" },
+        { lint: "clippy::string_slice", level: "forbid" },
+      ]),
+      "clippy::indexing_slicing",
+    ),
+    ["-F", "unsafe_code", "-F", "clippy::string_slice"],
+  );
+});
+
 test("the levels: a level outside the three, a lint without a name and a key outside the two are refused", () => {
   for (const row of [
     { lint: "warnings", level: "warn" },
