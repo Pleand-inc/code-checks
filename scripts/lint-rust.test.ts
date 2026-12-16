@@ -327,6 +327,7 @@ const FORMS_THAT_END_THE_PROGRAM_OR_DROP_A_RESULT = {
   never_reached: 'unreachable!("{text}");',
   printed: "dbg!(text);",
   indexed: 'println!("{}", text.as_bytes()[0]);',
+  indexed_by_a_range: 'println!("{:?}", &text.as_bytes()[0..1]);',
   sliced: 'println!("{}", &text[0..1]);',
   widened: 'println!("{}", text.len() as u64);',
   read_raw: 'println!("{}", unsafe { *text.as_ptr() });',
@@ -344,24 +345,49 @@ const FORMS_THAT_END_THE_PROGRAM_OR_DROP_A_RESULT = {
     'if let Err(failure) = fallible(text).map_err(|_| Failure::Long) { println!("{failure:?}"); }',
 };
 
+const NAMES_OF_THE_FORMS = Object.keys(
+  FORMS_THAT_END_THE_PROGRAM_OR_DROP_A_RESULT,
+);
+
+function crateWithAFormOnEachLine() {
+  return crateWhoseMainIs(
+    ...Object.entries(FORMS_THAT_END_THE_PROGRAM_OR_DROP_A_RESULT).map(
+      ([name, body]) => `fn ${name}(text: &str) { ${body} }`,
+    ),
+    ...FAILURE,
+    "fn main() {",
+    `    let forms: [fn(&str); ${NAMES_OF_THE_FORMS.length}] = [${NAMES_OF_THE_FORMS.join(", ")}];`,
+    "    for form in forms {",
+    '        form("text");',
+    "    }",
+    "}",
+  );
+}
+
+function linesOfTheForms(isReported: (name: string) => boolean) {
+  return linesOf(
+    "src/main.rs",
+    NAMES_OF_THE_FORMS.flatMap((name, index) =>
+      isReported(name) ? [index + 1] : [],
+    ),
+  );
+}
+
 test("prints the line of each form that ends the program or drops a result, outside test code", () => {
-  const forms = Object.entries(FORMS_THAT_END_THE_PROGRAM_OR_DROP_A_RESULT);
   assert.deepEqual(
-    faultsOf(
-      crateWhoseMainIs(
-        ...forms.map(([name, body]) => `fn ${name}(text: &str) { ${body} }`),
-        ...FAILURE,
-        "fn main() {",
-        `    let forms: [fn(&str); ${forms.length}] = [${forms.map(([name]) => name).join(", ")}];`,
-        "    for form in forms {",
-        '        form("text");',
-        "    }",
-        "}",
-      ),
-    ).reported,
-    linesOf(
-      "src/main.rs",
-      forms.map((_form, index) => index + 1),
+    faultsOf(crateWithAFormOnEachLine()).reported,
+    linesOfTheForms(() => true),
+  );
+});
+
+test("lets an index and a slice by a range pass with --allow-index, and prints the line of each other form", () => {
+  const { reported } = lintStartedIn(crateWithAFormOnEachLine(), {
+    words: ["--allow-index"],
+  });
+  assert.deepEqual(
+    reported,
+    linesOfTheForms(
+      (name) => !["indexed", "indexed_by_a_range"].includes(name),
     ),
   );
 });

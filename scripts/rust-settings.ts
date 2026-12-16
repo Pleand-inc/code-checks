@@ -10,9 +10,10 @@ const levelsForm = z.array(
   z.strictObject({ lint: z.string().min(1), level: z.enum(levels) }),
 );
 
-export function argumentsOfTheLevels(json: string) {
+export function argumentsOfTheLevels(json: string, leftOut?: string) {
   return levelsForm
     .parse(JSON.parse(json))
+    .filter(({ lint }) => lint !== leftOut)
     .flatMap(({ lint, level }) => [FLAG_OF_A_LEVEL[level], lint]);
 }
 

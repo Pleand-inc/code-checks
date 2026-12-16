@@ -14,9 +14,13 @@ const settings = join(import.meta.dirname, "..", "rust");
 const FILE_THAT_MAY_HOLD_A_FAULT = /\.rs|\.toml|\.cargo\//;
 const SETTINGS_FOLDER_OF_CARGO_ABOVE = "../.cargo/";
 const EVERY_SETTINGS_FOLDER_OF_CARGO = ":(top,glob)**/.cargo/**";
+const LINT_OF_AN_INDEX = "clippy::indexing_slicing";
 
 const { values: options } = parseArgs({
-  options: { "manifest-path": { type: "string" } },
+  options: {
+    "manifest-path": { type: "string" },
+    "allow-index": { type: "boolean" },
+  },
 });
 
 function manifestOfTheWorkspace() {
@@ -96,6 +100,7 @@ function statusOfClippyOn(manifest: string) {
       "--",
       ...argumentsOfTheLevels(
         readFileSync(join(settings, "lints.json"), "utf8"),
+        options["allow-index"] === true ? LINT_OF_AN_INDEX : undefined,
       ),
     ],
     { stdio: "inherit", env: { ...process.env, CLIPPY_CONF_DIR: settings } },
