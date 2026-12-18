@@ -17,9 +17,11 @@ import {
   PACKAGE_OF_STRYKER,
   PART_A,
   PART_B,
+  placeIn,
   recordedRunIn,
   recordIn,
   repositoryOfTheCheck,
+  reportWith,
 } from "code-checks/scripts/mutation-check-of-a-test";
 import {
   commitIn,
@@ -27,6 +29,7 @@ import {
   versionsIn,
   watchedFilesOf,
 } from "code-checks/scripts/mutation-records";
+import { PATH_OF_THE_REPORT } from "code-checks/scripts/mutation-survivors";
 import {
   repositoryOfGitWith,
   writeFilesIn,
@@ -230,6 +233,93 @@ test("a run that StrykerJS ended with another status than 0 keeps no record, and
   const root = repositoryOfTheCheck(WATCHED_FILES);
   assert.equal(checkIn(root, ["--mutate", "scripts/a.ts"], "3").status, 3);
   assert.equal(recordIn(root, "scripts/a.ts"), undefined);
+  assert.equal(checkIn(root, ["--mutate", "scripts/a.ts"]).started(), true);
+});
+
+const OWNER_WITH_ANOTHER_TEST = `${WATCHED_FILES["scripts/a.test.ts"]}x;\n`;
+
+function repositoryWithARecordAndASurvivor() {
+  const root = repositoryWithARecord();
+  writeFilesIn(root, {
+    [PATH_OF_THE_REPORT]: reportWith({
+      "scripts/a.ts": {
+        source: WATCHED_FILES["scripts/a.ts"],
+        mutants: [
+          {
+            id: "1",
+            mutatorName: "StringLiteral",
+            status: "Survived",
+            location: placeIn(
+              WATCHED_FILES["scripts/a.ts"],
+              '"a-repository/scripts/c"',
+            ),
+          },
+        ],
+      },
+    }),
+  });
+  return root;
+}
+
+for (const [what, words] of [
+  ["--survivors on a file that did not change since the report", "--survivors"],
+  ["a range that the caller gave", "--mutate scripts/a.ts:2-2"],
+] as const) {
+  test(`a run of ${what} leaves the record of the part as it was, and the next check on the file runs the part`, () => {
+    const root = repositoryWithARecordAndASurvivor();
+    const recordFromBefore = recordIn(root, "scripts/a.ts");
+    writeFilesIn(root, { "scripts/a.test.ts": OWNER_WITH_ANOTHER_TEST });
+    const check = checkIn(root, words.split(" "));
+    assert.equal(check.status, 0, check.stderr);
+    assert.match(mutatedNamesOf(check) ?? "", /^scripts\/a\.ts:\d/);
+    assert.deepEqual(recordIn(root, "scripts/a.ts"), recordFromBefore);
+    const next = checkIn(root, ["--mutate", "scripts/a.ts"]);
+    assert.equal(mutatedNamesOf(next), "scripts/a.ts");
+  });
+}
+
+for (const [what, words] of [
+  ["--survivors on a file that changed since the report", "--survivors"],
+  ["the lines that the branch changed in a file", "--mutate scripts/a.ts"],
+  [
+    "a range and the lines that the branch changed in the file of the range",
+    "--mutate scripts/a.ts:1-1,scripts/a.ts",
+  ],
+] as const) {
+  test(`a run of ${what} keeps a record with the file as it is now, and the next check keeps the part out by M-4`, () => {
+    const root = repositoryWithARecordAndASurvivor();
+    const now = changed(WATCHED_FILES["scripts/a.ts"]);
+    writeFilesIn(root, { "scripts/a.ts": now });
+    const check = checkIn(root, words.split(" "));
+    assert.equal(check.status, 0, check.stderr);
+    assert.equal(
+      recordIn(root, "scripts/a.ts")?.hashes["scripts/a.ts"],
+      hashOf(now),
+    );
+    const next = checkIn(root, ["--mutate", "scripts/a.ts"]);
+    assert.match(next.stdout, /^kept out by M-4, /);
+  });
+}
+
+test("a run of a range of a part without a record, which gives StrykerJS the whole file, keeps a record", () => {
+  const root = repositoryOfTheCheck(WATCHED_FILES);
+  const check = checkIn(root, ["--mutate", "scripts/a.ts:2-2"]);
+  assert.equal(mutatedNamesOf(check), "scripts/a.ts");
+  assert.notEqual(recordIn(root, "scripts/a.ts"), undefined);
+});
+
+test("a watched file that changes while StrykerJS runs is in the record with its content from before the run, and the next check runs the part", () => {
+  const root = repositoryOfTheCheck({
+    ...WATCHED_FILES,
+    [FILES_THAT_STRYKER_WRITES]: JSON.stringify({
+      "scripts/a.test.ts": OWNER_WITH_ANOTHER_TEST,
+    }),
+  });
+  recordedRunIn(root, "scripts/a.ts");
+  assert.equal(
+    recordIn(root, "scripts/a.ts")?.hashes["scripts/a.test.ts"],
+    hashOf(WATCHED_FILES["scripts/a.test.ts"]),
+  );
   assert.equal(checkIn(root, ["--mutate", "scripts/a.ts"]).started(), true);
 });
 

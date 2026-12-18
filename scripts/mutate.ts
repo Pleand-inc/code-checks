@@ -5,7 +5,10 @@ import { join, normalize } from "node:path";
 import { changedCodeFilesIn } from "code-checks/parts/check";
 import type { Entry, Kind } from "code-checks/parts/forms";
 import { entryOf, listIn } from "code-checks/parts/read";
-import { narrowedNamesIn } from "code-checks/scripts/lines-of-the-branch";
+import {
+  holdsARange,
+  narrowedNamesIn,
+} from "code-checks/scripts/lines-of-the-branch";
 import {
   filesAfterTheRunAlone,
   placesOutOfTimeIn,
@@ -256,10 +259,15 @@ function readTheRun(
   return outcomes;
 }
 
+function ranOnGivenRangesAlone({ part, planned }: PartThatTheCheckRuns) {
+  return !planned.whole && part.names.every((name) => holdsARange(name));
+}
+
 function keepTheRecordsOf(running: PartThatTheCheckRuns[]) {
   const commit = commitIn(root);
   const now = versionsIn(codeChecks);
-  for (const { part } of running) {
+  const recorded = running.filter((run) => !ranOnGivenRangesAlone(run));
+  for (const { part } of recorded) {
     keepRecordIn(root, {
       path: part.entry.path,
       commit,

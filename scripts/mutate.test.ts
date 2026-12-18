@@ -4,6 +4,7 @@ import {
   chmodSync,
   existsSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -12,6 +13,7 @@ import { test } from "node:test";
 
 import {
   checkIn,
+  CODE_CHECKS,
   COMMAND,
   filesOfTheList,
   mutatedNamesOf,
@@ -39,7 +41,19 @@ import {
   writeFilesIn,
 } from "code-checks/scripts/repository-of-a-test";
 
-const COMMAND_OF_A = `node --test --test-skip-pattern="a test left out" "scripts/a.test.ts"`;
+function commandOfTheTestsIn(root: string, tests: string) {
+  const moduleOfTheRun = realpathSync(
+    join(root, CODE_CHECKS, "scripts/end-after-the-first-failure.ts"),
+  );
+  return COMMAND.replace(
+    '"lint/**/*.test.ts" "scripts/**/*.test.ts"',
+    `--import "${moduleOfTheRun}" ${tests}`,
+  );
+}
+
+function commandOfAIn(root: string) {
+  return commandOfTheTestsIn(root, '"scripts/a.test.ts"');
+}
 
 const HELPER = {
   ...PART_A,
@@ -72,7 +86,7 @@ test("the check prints the chosen test files and starts the StrykerJS of code-ch
     "--concurrency",
     "2",
     "--commandRunner.command",
-    COMMAND_OF_A,
+    commandOfAIn(root),
   ]);
 });
 
@@ -440,10 +454,6 @@ const TWO_PARTS_WITH_TWO_OWNERS = {
     'import { x } from "a-repository/scripts/a";\nimport { y } from "a-repository/scripts/b";\n',
 };
 
-function commandOfTheTests(tests: string) {
-  return COMMAND.replace('"lint/**/*.test.ts" "scripts/**/*.test.ts"', tests);
-}
-
 test("two parts with different owners are judged in two runs, each by its own owners named once and sorted, after the parts of the check are printed once", () => {
   const root = repositoryOfTheCheck(TWO_PARTS_WITH_TWO_OWNERS);
   const check = checkIn(root, ["--mutate", "scripts/a.ts,scripts/b.ts"]);
@@ -453,9 +463,9 @@ test("two parts with different owners are judged in two runs, each by its own ow
     [
       [
         "scripts/a.ts",
-        commandOfTheTests('"scripts/a.test.ts" "scripts/b.test.ts"'),
+        commandOfTheTestsIn(root, '"scripts/a.test.ts" "scripts/b.test.ts"'),
       ],
-      ["scripts/b.ts", commandOfTheTests('"scripts/b.test.ts"')],
+      ["scripts/b.ts", commandOfTheTestsIn(root, '"scripts/b.test.ts"')],
     ],
   );
   assert.ok(
@@ -576,12 +586,9 @@ function statusesOfTheReportIn(root: string) {
   );
 }
 
-const RUN_ALONE_OF_A = [
-  "--concurrency",
-  "1",
-  "--commandRunner.command",
-  COMMAND_OF_A,
-];
+function runAloneOfAIn(root: string) {
+  return ["--concurrency", "1", "--commandRunner.command", commandOfAIn(root)];
+}
 
 test("a run that left a mutant out of time is followed by one run of that mutant alone, named by its place before that run and counted after it: on the range of its location and of no other mutant, with one test process at a time and the tests of its part, and by no further run when the mutant runs out of time again", () => {
   const root = repositoryWithTheReportsOfA([
@@ -601,9 +608,9 @@ test("a run that left a mutant out of time is followed by one run of that mutant
       "--mutate",
       "scripts/a.ts",
       "--commandRunner.command",
-      COMMAND_OF_A,
+      commandOfAIn(root),
     ],
-    ["run", "--mutate", "scripts/a.ts:1:0-1:2", ...RUN_ALONE_OF_A],
+    ["run", "--mutate", "scripts/a.ts:1:0-1:2", ...runAloneOfAIn(root)],
   ]);
 });
 
@@ -645,14 +652,14 @@ for (const count of [
         "scripts/a.ts",
         ...options,
         "--commandRunner.command",
-        COMMAND_OF_A,
+        commandOfAIn(root),
       ],
       [
         "run",
         "--mutate",
         "scripts/a.ts:1:0-1:2",
         ...options,
-        ...RUN_ALONE_OF_A,
+        ...runAloneOfAIn(root),
       ],
     ]);
   });
@@ -678,8 +685,11 @@ test("the mutants of two parts with different owners that ran out of time are ru
   });
   const check = checkIn(root, ["--mutate", "scripts/a.ts,scripts/b.ts"]);
   assert.equal(check.status, 0, check.stderr);
-  const testsOfA = commandOfTheTests('"scripts/a.test.ts" "scripts/b.test.ts"');
-  const testsOfB = commandOfTheTests('"scripts/b.test.ts"');
+  const testsOfA = commandOfTheTestsIn(
+    root,
+    '"scripts/a.test.ts" "scripts/b.test.ts"',
+  );
+  const testsOfB = commandOfTheTestsIn(root, '"scripts/b.test.ts"');
   assert.deepEqual(
     check.argumentsOfEachRun().map((words) => [words[2], words.at(-1)]),
     [
@@ -701,7 +711,7 @@ test("--survivors runs alone a mutant that ran out of time again, on its range i
     "run",
     "--mutate",
     "scripts/a.ts:1:13-1:19",
-    ...RUN_ALONE_OF_A,
+    ...runAloneOfAIn(root),
   ]);
 });
 
