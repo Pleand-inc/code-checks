@@ -346,9 +346,8 @@ function isReturnedOrGiven(expression: ESTree.Node) {
     case "Property":
     case "PropertyDefinition":
       return parent.value === expression;
-    default:
-      return false;
   }
+  return false;
 }
 
 const partsOfAWrittenValue = new Set<string | undefined>([

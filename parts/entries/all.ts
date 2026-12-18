@@ -13,6 +13,8 @@ export const entries = [
       { code: 'node.object.type === "Identifier"', kind: "S-2" },
       { code: 'callee.object.type === "Identifier"', kind: "S-2" },
       { code: 'specifier.imported.type === "Identifier"', kind: "S-2" },
+      { code: "switch (parent?.type) {", kind: "S-8" },
+      { code: 'value.parent?.type === "TSAsExpression"', kind: "S-8" },
     ],
     from: [],
   },
