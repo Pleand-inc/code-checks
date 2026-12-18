@@ -86,6 +86,6 @@ export function commandOf(
     testFilesOfTheConfiguration,
     "",
   );
-  const chosenTests = testFiles.map((file) => `"${file}"`).join(" ");
-  return `${commandWithoutTests} --import "${endAfterTheFirstFailure}" ${chosenTests}`;
+  const chosenTests = testFiles.map((file) => `"${file}"` as const).join(" ");
+  return `${commandWithoutTests} --import "${endAfterTheFirstFailure}" ${chosenTests}` as const;
 }

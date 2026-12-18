@@ -31,7 +31,8 @@ const principles = z
   );
 
 const numberOfAKind = z.string().regex(/^S-[1-9]\d*$/, {
-  error: (issue) => `${String(issue.input)} is not of the form S-<count>`,
+  error: (issue) =>
+    `${String(issue.input)} is not of the form S-<count>` as const,
 });
 
 const waitForm = z.strictObject({
@@ -57,7 +58,7 @@ export const entryForm = z.strictObject({
   layer: z
     .enum(layers, {
       error: (issue) =>
-        `${String(issue.input)} is not one of the layers ${layers.join(", ")}`,
+        `${String(issue.input)} is not one of the layers ${layers.join(", ")}` as const,
     })
     .describe(
       "The layer of the part: L logic, E program entry, R lint rule, H test helper, Q model",

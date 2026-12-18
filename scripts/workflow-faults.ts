@@ -76,7 +76,7 @@ function faultsOfTheCaches(steps: Step[] | undefined) {
       ?.filter(savesACache)
       .map(
         (step) =>
-          `the step of ${step.uses ?? "no action"} saves a cache, and no push starts the workflow`,
+          `the step of ${step.uses ?? "no action"} saves a cache, and no push starts the workflow` as const,
       ) ?? []
   );
 }
@@ -104,7 +104,7 @@ export function faultsOfTheWorkflow(text: string, allowed: string[]) {
   const aPushStartsIt = aPushStarts(workflow.on);
   return Object.entries(workflow.jobs).flatMap(([name, content]) =>
     faultsOfTheJob(content, allowed, aPushStartsIt).map(
-      (fault) => `${name}: ${fault}`,
+      (fault) => `${name}: ${fault}` as const,
     ),
   );
 }

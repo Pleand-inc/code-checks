@@ -71,12 +71,12 @@ function faultsOfForm(
 
 function labelOfAnEntry(row: unknown, index: number) {
   const named = z.object({ path: z.string().min(1) }).safeParse(row);
-  return named.success ? named.data.path : `entry ${index + 1}`;
+  return named.success ? named.data.path : (`entry ${index + 1}` as const);
 }
 
 function labelOfAKind(row: unknown, index: number) {
   const named = z.object({ number: z.string().min(1) }).safeParse(row);
-  return `kind ${named.success ? named.data.number : index + 1}`;
+  return `kind ${named.success ? named.data.number : index + 1}` as const;
 }
 
 function countOf<Value>(values: Value[], value: Value) {
@@ -85,7 +85,7 @@ function countOf<Value>(values: Value[], value: Value) {
 
 function faultsOfFaces(rows: unknown[]) {
   return faultsOfForm(rows, entryForm, labelOfAnEntry).map(
-    (fault) => `${ENTRIES_FILE}: ${fault}`,
+    (fault) => `${ENTRIES_FILE}: ${fault}` as const,
   );
 }
 
@@ -112,7 +112,7 @@ function faultsOfFiles(root: string, entries: Entry[]) {
       .filter((path) => countOf(paths, path) > 1)
       .map(
         (path) =>
-          `${ENTRIES_FILE}: ${path}: ${countOf(paths, path)} entries name this path`,
+          `${ENTRIES_FILE}: ${path}: ${countOf(paths, path)} entries name this path` as const,
       ),
   ];
 }
@@ -152,9 +152,9 @@ function placeOf(path: string, paths: string[]) {
   const smaller = paths.filter((other) => other < path).toSorted();
   if (smaller.length === 0) {
     const greater = paths.filter((other) => other > path).toSorted();
-    return `it goes first, before ${greater[0]}`;
+    return `it goes first, before ${greater[0]}` as const;
   }
-  return `it goes right after ${smaller.at(-1)}`;
+  return `it goes right after ${smaller.at(-1)}` as const;
 }
 
 function faultsOfTheOrder(entries: Entry[]) {
@@ -165,7 +165,7 @@ function faultsOfTheOrder(entries: Entry[]) {
     .toSorted()
     .map(
       (path) =>
-        `${ENTRIES_FILE}: ${path}: out of the order of the paths; ${placeOf(path, paths)}`,
+        `${ENTRIES_FILE}: ${path}: out of the order of the paths; ${placeOf(path, paths)}` as const,
     );
 }
 
@@ -174,20 +174,20 @@ function faultsOfKinds(rows: unknown[], entries: Entry[]) {
   const numbers = kinds.map(({ number }) => number);
   return [
     ...faultsOfForm(rows, kindForm, labelOfAKind).map(
-      (fault) => `${KINDS_FILE}: ${fault}`,
+      (fault) => `${KINDS_FILE}: ${fault}` as const,
     ),
     ...[...new Set(numbers)]
       .filter((number) => countOf(numbers, number) > 1)
       .map(
         (number) =>
-          `${KINDS_FILE}: ${number}: ${countOf(numbers, number)} kinds have this number`,
+          `${KINDS_FILE}: ${number}: ${countOf(numbers, number)} kinds have this number` as const,
       ),
     ...entries.flatMap(({ path, stays }) =>
       stays
         .filter(({ kind }) => kindOf(kind, kinds) === undefined)
         .map(
           ({ kind }) =>
-            `${ENTRIES_FILE}: ${path}: stays: ${kind} is not a kind of ${KINDS_FILE}`,
+            `${ENTRIES_FILE}: ${path}: stays: ${kind} is not a kind of ${KINDS_FILE}` as const,
         ),
     ),
   ];
@@ -215,7 +215,7 @@ function faultsOfImports(root: string) {
     )
     .map(
       (file) =>
-        `${file}: imports a file of parts/ by its path; read the list through code-checks/parts/read`,
+        `${file}: imports a file of parts/ by its path; read the list through code-checks/parts/read` as const,
     );
 }
 
@@ -252,7 +252,10 @@ function faultsOfChangedFiles(root: string, entries: Entry[]) {
   try {
     return changedCodeFilesIn(root)
       .filter((file) => entryOf(file, entries) === undefined)
-      .map((file) => `${file}: the branch changed it, and no entry names it`);
+      .map(
+        (file) =>
+          `${file}: the branch changed it, and no entry names it` as const,
+      );
   } catch (error) {
     return [error instanceof Error ? error.message : String(error)];
   }
@@ -275,7 +278,7 @@ function faultsOfOwners(root: string, entries: Entry[]) {
   return entries.flatMap(({ path, owns }) =>
     owns
       .flatMap((owner) => faultOfAnOwner(root, path, owner))
-      .map((fault) => `${ENTRIES_FILE}: ${path}: ${fault}`),
+      .map((fault) => `${ENTRIES_FILE}: ${path}: ${fault}` as const),
   );
 }
 
@@ -345,7 +348,7 @@ function faultsOfStarts(root: string, entries: Entry[]) {
     )
     .map(
       ({ path }) =>
-        `${ENTRIES_FILE}: ${path}: a program entry, and no owner starts it by its path`,
+        `${ENTRIES_FILE}: ${path}: a program entry, and no owner starts it by its path` as const,
     );
 }
 
@@ -360,7 +363,7 @@ function faultsOfStays(root: string, entries: Entry[]) {
       const where =
         places === 0
           ? "the file does not hold it"
-          : `the file holds it at ${places} places`;
+          : (`the file holds it at ${places} places` as const);
       return [
         `${ENTRIES_FILE}: ${path}: stays at ${JSON.stringify(code)}: ${where}`,
       ];
@@ -375,7 +378,7 @@ function faultsOfPrinciples(root: string, entries: Entry[], kinds: Kind[]) {
       .filter((number) => !numbers.has(number))
       .map(
         (number) =>
-          `${label}: ${number} is not a principle of docs/principles.md`,
+          `${label}: ${number} is not a principle of docs/principles.md` as const,
       );
   return [
     ...entries.flatMap(({ path, from }) =>

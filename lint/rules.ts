@@ -247,7 +247,7 @@ function shapeVisitor(context: Context) {
   const textToCompareOf = (shape: ESTree.Node) =>
     tokensOf(shape).reduce(
       (text, token) =>
-        `${closingBrackets.has(token) ? text.replace(separatorAtTheEnd, "") : text} ${token}`,
+        `${closingBrackets.has(token) ? text.replace(separatorAtTheEnd, "") : text} ${token}` as const,
     );
   const reportALaterOne = (shape: ESTree.Node) => {
     const text = textToCompareOf(shape);
@@ -320,6 +320,65 @@ function unionVisitor(context: Context) {
   };
 }
 
+const testFileOfAnyKind = /\.test\.tsx?$/;
+
+function isChosenBy(parent: ESTree.Node, node: ESTree.Node) {
+  return (
+    parent.type === "LogicalExpression" ||
+    (parent.type === "ConditionalExpression" && parent.test !== node)
+  );
+}
+
+function expressionThatChooses(node: ESTree.Node) {
+  let expression = node;
+  while (expression.parent && isChosenBy(expression.parent, expression))
+    expression = expression.parent;
+  return expression;
+}
+
+function isReturnedOrGiven(expression: ESTree.Node) {
+  const parent = expression.parent;
+  switch (parent?.type) {
+    case "ReturnStatement":
+    case "ArrowFunctionExpression":
+    case "VariableDeclarator":
+      return true;
+    case "Property":
+    case "PropertyDefinition":
+      return parent.value === expression;
+  }
+  return false;
+}
+
+const partsOfAWrittenValue = new Set<string | undefined>([
+  "ObjectExpression",
+  "ArrayExpression",
+  "Property",
+]);
+
+function isInAValueAsConst(node: ESTree.Node) {
+  let value = node;
+  while (value.parent && partsOfAWrittenValue.has(value.parent.type))
+    value = value.parent;
+  return value.parent?.type === "TSAsExpression";
+}
+
+function templateVisitor(context: Context) {
+  return {
+    TemplateLiteral(template: ESTree.TemplateLiteral) {
+      if (template.expressions.length === 0) return;
+      if (testFileOfAnyKind.test(context.filename)) return;
+      if (!isReturnedOrGiven(expressionThatChooses(template))) return;
+      if (isInAValueAsConst(template)) return;
+      context.report({
+        node: template,
+        message:
+          "The type of this template literal is widened to string. Write as const after it, or satisfies with the template literal type that it fits.",
+      });
+    },
+  };
+}
+
 const plugin = {
   meta: { name: "code-checks" },
   rules: {
@@ -364,6 +423,7 @@ const plugin = {
     },
     "no-shape-written-twice": { create: shapeVisitor },
     "no-literal-union-in-a-parameter": { create: unionVisitor },
+    "no-widened-template": { create: templateVisitor },
   },
 } satisfies Plugin;
 

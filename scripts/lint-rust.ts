@@ -77,7 +77,7 @@ function faultsOf(file: string, text: string) {
     return settingsOfItsOwnIn(file, text);
   }
   return refusedFormsOfRust(text).map(
-    ({ line, form }) => `${file}:${line}: ${form}`,
+    ({ line, form }) => `${file}:${line}: ${form}` as const,
   );
 }
 

@@ -66,7 +66,7 @@ function refusalOf(
 export function variablesOfTheRoom(environment: NodeJS.ProcessEnv) {
   const read = variablesOfARun.safeParse(environment);
   if (!read.success) {
-    throw refusalOf(read.error, (key, message) => `${key} ${message}`);
+    throw refusalOf(read.error, (key, message) => `${key} ${message}` as const);
   }
   return {
     ledger:
@@ -95,7 +95,7 @@ export function settingsIn(ledger: string) {
   if (!read.success) {
     throw refusalOf(
       read.error,
-      (key, message) => `${file}: ${key}: ${message}`,
+      (key, message) => `${file}: ${key}: ${message}` as const,
     );
   }
   return read.data;

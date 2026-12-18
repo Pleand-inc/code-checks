@@ -15,6 +15,7 @@ const RULES_OF_THE_PLUGIN = [
   "no-pnpm-in-a-test",
   "no-return-type",
   "no-shape-written-twice",
+  "no-widened-template",
 ];
 
 const settingsInUse = z.object({

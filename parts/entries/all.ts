@@ -5,7 +5,7 @@ export const entries = [
     path: "lint/rules.ts",
     layer: "R",
     summary:
-      "The Oxlint plugin code-checks, whose rules report a comment, a return type, the type of a variable that has a value, an intersection type, an environment of its own or pnpm in a process that a test starts, an object shape that a file writes twice, and a union of literals in the place of a parameter.",
+      "The Oxlint plugin code-checks, whose rules report a comment, a return type, the type of a variable that has a value, an intersection type, an environment of its own or pnpm in a process that a test starts, an object shape that a file writes twice, a union of literals in the place of a parameter, and a template literal whose type is widened to string.",
     owns: ["lint/rules.test.ts"],
     waits: [],
     stays: [
@@ -13,6 +13,8 @@ export const entries = [
       { code: 'node.object.type === "Identifier"', kind: "S-2" },
       { code: 'callee.object.type === "Identifier"', kind: "S-2" },
       { code: 'specifier.imported.type === "Identifier"', kind: "S-2" },
+      { code: "switch (parent?.type) {", kind: "S-8" },
+      { code: 'value.parent?.type === "TSAsExpression"', kind: "S-8" },
     ],
     from: [],
   },
@@ -140,6 +142,21 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/find-comments.ts",
+    layer: "E",
+    summary:
+      "The comment check: reads each file that git does not ignore under the folder that --root names, or else the folder it is started in, the lockfile of pnpm left out, prints the path and the line of each comment, and ends with 1 when it printed one and with 2 when git or a file could not be read.",
+    owns: ["scripts/find-comments.test.ts"],
+    waits: [
+      {
+        on: "the end of git ls-files",
+        bound: "none of time; git answers from the local repository",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/ledger-of-a-test.ts",
     layer: "H",
     summary:
@@ -229,6 +246,32 @@ export const entries = [
         bound: "none of time; the formatter ends when the files are read",
       },
     ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/list-the-room.ts",
+    layer: "E",
+    summary:
+      "The listing of the room: prints the limit, the busy cores and the free memory of the machine, and a line for each command of the ledger that runs or waits, or says that there is none, and ends with the status of a refusal when the settings cannot be read.",
+    owns: ["scripts/list-the-room.test.ts"],
+    waits: [
+      {
+        on: "the time between two readings of the cores",
+        bound:
+          "a second, or the time between two looks of the settings when that is shorter",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/model-mutants.ts",
+    layer: "L",
+    summary:
+      "Reads the parsed model and the source map that Quint gives, and gives the places of the model that a mutant changes, the text of each mutant, and the modules of the model that hold tests.",
+    owns: ["scripts/model-mutants.test.ts"],
+    waits: [],
     stays: [],
     from: [],
   },
@@ -420,6 +463,26 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/process-of-a-test.ts",
+    layer: "H",
+    summary:
+      "Gives the tests the next line that a process wrote, its status at its end and whether it wrote a file before it, and the lines of the stand-ins in the files of tests that wait in a way of their own.",
+    owns: ["scripts/process-of-a-test.test.ts"],
+    waits: [
+      {
+        on: "the next line of the output of a process",
+        bound: "the end of that output, after which it throws",
+      },
+      {
+        on: "the end of a process",
+        bound: "none of time; the test that started the process ends it",
+      },
+      { on: "a file that a process writes", bound: "the end of that process" },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/repository-of-a-test.ts",
     layer: "H",
     summary:
@@ -500,6 +563,16 @@ export const entries = [
       { code: 'issue.path.join(".")', kind: "S-5" },
       { code: 'readFileSync(file, "utf8")', kind: "S-1" },
     ],
+    from: [],
+  },
+  {
+    path: "scripts/room-standing.ts",
+    layer: "L",
+    summary:
+      "Says from the readings of the machine and the entries of the ledger whether a command has room, and writes the lines that tell what a command waits for and that it gave up.",
+    owns: ["scripts/room-standing.test.ts"],
+    waits: [],
+    stays: [],
     from: [],
   },
   {
