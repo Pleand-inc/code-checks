@@ -99,8 +99,8 @@ function linesOfAMutant(source: string, span: Span, replacement: string) {
     ...source
       .slice(first, last)
       .split("\n")
-      .map((line) => `- ${line}`),
-    ...mutated.split("\n").map((line) => `+ ${line}`),
+      .map((line) => `- ${line}` as const),
+    ...mutated.split("\n").map((line) => `+ ${line}` as const),
   ];
 }
 
@@ -127,7 +127,7 @@ export function rowsOf(entry: Entry, file: FileOfAReport, kinds: Kind[]) {
 
 function placeOf(entry: Entry, mutant: MutantOfAReport) {
   const { line, column } = mutant.location.start;
-  return `${entry.path}:${line}:${column} ${mutant.status} ${mutant.mutatorName}`;
+  return `${entry.path}:${line}:${column} ${mutant.status} ${mutant.mutatorName}` as const;
 }
 
 function waitsOf(entry: Entry) {
@@ -135,7 +135,7 @@ function waitsOf(entry: Entry) {
     return "none";
   }
   return entry.waits
-    .map(({ on, bound }) => `${on}, bounded by ${bound}`)
+    .map(({ on, bound }) => `${on}, bounded by ${bound}` as const)
     .join("; ");
 }
 
@@ -184,7 +184,7 @@ export function linesOfTheOutcomes(outcomes: Outcome[]) {
   return [
     ...counts.map(
       (count) =>
-        `${count}: ${countsOfTheParts.reduce((sum, ofAPart) => sum + (ofAPart.get(count) ?? 0), 0)}`,
+        `${count}: ${countsOfTheParts.reduce((sum, ofAPart) => sum + (ofAPart.get(count) ?? 0), 0)}` as const,
     ),
     ...section("The mutants that need a check:", [
       ...runThatAnswersTheMutantsOutOfTime(outcomes),
@@ -199,7 +199,7 @@ export function linesOfTheOutcomes(outcomes: Outcome[]) {
       outcomes.flatMap(({ entry, reading }) =>
         reading.noLongerStaying.map(
           ({ code, kind }) =>
-            `${entry.path}: ${JSON.stringify(code)} (${kind})`,
+            `${entry.path}: ${JSON.stringify(code)} (${kind})` as const,
         ),
       ),
     ),

@@ -22,7 +22,7 @@ function sourceOfASegment(segment: string) {
     if (character === "*") {
       return "[^/]*";
     }
-    return character === "?" ? "[^/]" : `\\${character}`;
+    return character === "?" ? "[^/]" : (`\\${character}` as const);
   });
 }
 
@@ -34,7 +34,7 @@ function sourceOfAGlob(glob: string) {
       if (segment === "**") {
         return last ? ".*" : "(?:[^/]+/)*";
       }
-      return `${sourceOfASegment(segment)}${last ? "" : "/"}`;
+      return `${sourceOfASegment(segment)}${last ? "" : "/"}` as const;
     })
     .join("");
 }

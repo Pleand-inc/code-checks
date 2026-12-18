@@ -15,7 +15,7 @@ const REPLACEMENT_OF_JUNCT = {
   and: () => "true",
   actionAll: () => "true",
   or: () => "false",
-  actionAny: (branch: string) => `all { false, ${branch} }`,
+  actionAny: (branch: string) => `all { false, ${branch} }` as const,
 } satisfies Record<JunctionOpcode, (junct: string) => string>;
 
 const junction = z.object({

@@ -58,6 +58,7 @@
     "code-checks/no-environment-of-its-own": "error",
     "code-checks/no-pnpm-in-a-test": "error",
     "code-checks/no-shape-written-twice": "error",
+    "code-checks/no-widened-template": "error",
     "code-checks/no-literal-union-in-a-parameter": "error"
   }
 }

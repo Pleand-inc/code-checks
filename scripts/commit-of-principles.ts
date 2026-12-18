@@ -81,10 +81,12 @@ function leavesTheWordsAndTheTextOf(
 
 function faultsOnAnotherBranch(branch: string, changed: string[]) {
   const place =
-    branch === "" ? "HEAD names no branch" : `the branch is ${branch}`;
+    branch === ""
+      ? "HEAD names no branch"
+      : (`the branch is ${branch}` as const);
   return changed.map(
     (what) =>
-      `${what}: it differs from the start of the branch, and ${place}: a sentence changes on the branch principle/<its number>`,
+      `${what}: it differs from the start of the branch, and ${place}: a sentence changes on the branch principle/<its number>` as const,
   );
 }
 
@@ -105,7 +107,7 @@ export function faultsOfTheCommit(
   if (others.length > 0) {
     return others.map(
       (other) =>
-        `${other}: it differs from the start of the branch, on the branch principle/${number}, where ${number} alone changes`,
+        `${other}: it differs from the start of the branch, on the branch principle/${number}, where ${number} alone changes` as const,
     );
   }
   if (

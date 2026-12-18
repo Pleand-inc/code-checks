@@ -20,17 +20,18 @@ const MILLISECONDS_IN_A_SECOND = 1000;
 
 function lineOf({ file, entry }: FileOfALedger) {
   if (entry === undefined) {
-    return `Not an entry: ${file}`;
+    return `Not an entry: ${file}` as const;
   }
-  const what = `${processesIn(entry.processes)}, in ${entry.folder}: ${entry.command.join(" ")}`;
+  const what =
+    `${processesIn(entry.processes)}, in ${entry.folder}: ${entry.command.join(" ")}` as const;
   if (entry.started === undefined) {
-    return `waits since ${timeOfDay(entry.asked)}, ${what}`;
+    return `waits since ${timeOfDay(entry.asked)}, ${what}` as const;
   }
-  return `runs since ${timeOfDay(entry.started)}, ${what}`;
+  return `runs since ${timeOfDay(entry.started)}, ${what}` as const;
 }
 
 function freeMemoryIn(level: ReturnType<typeof freeMemoryReadWith>) {
-  return level === undefined ? "not read" : `${level}%`;
+  return level === undefined ? "not read" : (`${level}%` as const);
 }
 
 async function listTheRoom() {

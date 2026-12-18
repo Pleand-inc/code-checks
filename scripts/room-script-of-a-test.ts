@@ -61,7 +61,7 @@ export function environmentOf(ledger: string, more: NodeJS.ProcessEnv = {}) {
 }
 
 export function pathBefore(program: string) {
-  return `${dirname(program)}:${process.env.PATH}`;
+  return `${dirname(program)}:${process.env.PATH}` as const;
 }
 
 export function shell(commands: string, ...words: string[]) {

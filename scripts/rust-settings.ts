@@ -37,7 +37,7 @@ function pathsSetBy(line: string, table: string) {
     `${table}${key}`,
     ...Array.from(
       line.matchAll(KEY_OF_AN_INLINE_TABLE),
-      ([, inner]) => `${table}${key}.${inner}`,
+      ([, inner]) => `${table}${key}.${inner}` as const,
     ),
   ]).flat();
 }
@@ -67,12 +67,12 @@ export function settingsOfItsOwnIn(file: string, text: string) {
   }
   if (basename(file) === "Cargo.toml") {
     return linesOfTheLintsOf(text).map(
-      (line) => `${file}:${line}: a table of lints of its own`,
+      (line) => `${file}:${line}: a table of lints of its own` as const,
     );
   }
   if (FILE_OF_THE_SETTINGS_OF_CARGO.test(file)) {
     return linesWithFlagsOfTheCompiler(text).map(
-      (line) => `${file}:${line}: flags of the compiler of its own`,
+      (line) => `${file}:${line}: flags of the compiler of its own` as const,
     );
   }
   return [];
