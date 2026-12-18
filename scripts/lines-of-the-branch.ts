@@ -25,7 +25,7 @@ export function runsOfAddedLinesIn(diff: string) {
     .map(({ first, count }) => `${first}-${first + count - 1}`);
 }
 
-function holdsARange(name: string) {
+export function holdsARange(name: string) {
   return RANGE_OF_A_FILE.test(name);
 }
 

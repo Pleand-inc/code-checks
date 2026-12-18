@@ -130,6 +130,16 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/end-after-the-first-failure.ts",
+    layer: "E",
+    summary:
+      "The module that the tests of a mutant load, which fails each test that begins after another test of its file failed without running its body, and leaves a file that names a todo test as it is.",
+    owns: ["scripts/end-after-the-first-failure.test.ts"],
+    waits: [],
+    stays: [{ code: 'readFileSync(process.argv[1], "utf8")', kind: "S-1" }],
+    from: [],
+  },
+  {
     path: "scripts/ledger-of-a-test.ts",
     layer: "H",
     summary:
@@ -149,7 +159,7 @@ export const entries = [
     path: "scripts/lines-of-the-branch.ts",
     layer: "L",
     summary:
-      "Gives the merge base of HEAD and origin/develop, and the ranges of the lines that the branch added or changed in a file named without a range.",
+      "Gives the merge base of HEAD and origin/develop, the ranges of the lines that the branch added or changed in a file named without a range, and whether a name holds a range.",
     owns: ["scripts/lines-of-the-branch.test.ts"],
     waits: [],
     stays: [],
@@ -236,7 +246,7 @@ export const entries = [
     path: "scripts/mutate-arguments.ts",
     layer: "L",
     summary:
-      "Reads the names of --mutate and --survivors from the arguments of the check, puts the names of a run in their place, and writes the command of the tests of a run.",
+      "Reads the names of --mutate and --survivors from the arguments of the check, puts the names of a run in their place, and writes the command of the tests of a run, which loads the module that ends a file at its first failure.",
     owns: ["scripts/mutate-arguments.test.ts"],
     waits: [],
     stays: [{ code: 'token.kind === "option"', kind: "S-2" }],
@@ -246,7 +256,7 @@ export const entries = [
     path: "scripts/mutate.ts",
     layer: "E",
     summary:
-      "The command mutate, which plans the parts to run from the list of parts and their records, runs StrykerJS once for each set of owners on the parts that it owns, runs the mutants that ran out of time again one at a time, reads each report into four counts, keeps a record of each part that ran, and joins the reports of the runs.",
+      "The command mutate, which plans the parts to run from the list of parts and their records, runs StrykerJS once for each set of owners on the parts that it owns, runs the mutants that ran out of time again one at a time, reads each report into four counts, keeps a record of each part that did not run on given ranges alone, and joins the reports of the runs.",
     owns: [
       "scripts/mutate.test.ts",
       "scripts/mutate-records.test.ts",
