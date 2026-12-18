@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -11,6 +12,7 @@ import {
   strykerConfiguration,
   survivorsAskedIn,
 } from "code-checks/scripts/mutate-arguments";
+import { repositoryOfGitWith } from "code-checks/scripts/repository-of-a-test";
 import * as z from "zod";
 
 const COMMAND_WITH_AN_OPTION =
@@ -47,14 +49,31 @@ for (const name of [
   });
 }
 
-test("the command runs the chosen test files in place of the patterns, and keeps the option before them", () => {
+test("the command runs the chosen test files in place of the patterns, keeps the option before them, and loads by its full path the module that ends a file at its first failure", () => {
   assert.equal(
     commandOf(COMMAND_WITH_AN_OPTION, [
       "lint/rules.test.ts",
       "scripts/a.test.ts",
     ]),
-    'node --test --test-skip-pattern="a test left out" "lint/rules.test.ts" "scripts/a.test.ts"',
+    `node --test --test-skip-pattern="a test left out" --import "${join(import.meta.dirname, "end-after-the-first-failure.ts")}" "lint/rules.test.ts" "scripts/a.test.ts"`,
   );
+});
+
+test("the command, run in the folder of another repository, runs no body after the first failure of a file", () => {
+  const root = repositoryOfGitWith({
+    "a.test.ts": `import { writeFileSync } from "node:fs";
+import { test } from "node:test";
+test("one", () => { throw new Error("a fault"); });
+test("two", () => { writeFileSync("notes.txt", "two"); });
+`,
+  });
+  const run = spawnSync(commandOf(COMMAND_WITH_AN_OPTION, ["a.test.ts"]), {
+    cwd: root,
+    shell: true,
+    env: { ...process.env, NODE_TEST_CONTEXT: undefined },
+  });
+  assert.equal(run.status, 1);
+  assert.equal(existsSync(join(root, "notes.txt")), false);
 });
 
 test("a command that does not end with the patterns of the test files is refused with the command", () => {

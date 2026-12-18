@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import * as z from "zod";
@@ -9,6 +10,11 @@ export const strykerConfiguration = z.object({
 const testFilesOfTheConfiguration = /(?: "[^"]*\*[^"]*")+$/;
 
 const rangeOfAFile = /:\d.*/;
+
+const endAfterTheFirstFailure = join(
+  import.meta.dirname,
+  "end-after-the-first-failure.ts",
+);
 
 const optionsOfTheCheck = {
   mutate: { type: "string", short: "m", multiple: true },
@@ -76,5 +82,10 @@ export function commandOf(
       `${commandOfTheConfiguration}: the command of stryker.config.json does not end with the patterns of the test files`,
     );
   }
-  return `${commandOfTheConfiguration.replace(testFilesOfTheConfiguration, "")} ${testFiles.map((file) => `"${file}"`).join(" ")}`;
+  const commandWithoutTests = commandOfTheConfiguration.replace(
+    testFilesOfTheConfiguration,
+    "",
+  );
+  const chosenTests = testFiles.map((file) => `"${file}"`).join(" ");
+  return `${commandWithoutTests} --import "${endAfterTheFirstFailure}" ${chosenTests}`;
 }
