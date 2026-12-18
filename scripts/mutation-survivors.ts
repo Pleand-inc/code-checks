@@ -103,7 +103,7 @@ export function rangeOf(
   path: string,
   { start, end }: MutantOfAReport["location"],
 ) {
-  return `${path}:${start.line}:${start.column - 1}-${end.line}:${end.column - 1}`;
+  return `${path}:${start.line}:${start.column - 1}-${end.line}:${end.column - 1}` as const;
 }
 
 export function survivorsIn(root: string, report: ReportOfStryker) {

@@ -539,6 +539,132 @@ const samples = [
     ],
     reported: [],
   },
+  {
+    rule: "code-checks(no-widened-template)",
+    file: "a-template-that-a-function-returns.ts",
+    passes: [],
+    reported: [
+      "export function declared(name: string) { return `block-${name}`; }",
+      "export const expressed = function (name: string) { return `block-${name}`; };",
+      "export class Blocks { idOf(name: string) { return `block-${name}`; } }",
+      "export const withABody = (name: string) => { return `block-${name}`; };",
+      "export const ofEach = (names: string[]) => names.map((name) => { return `block-${name}`; });",
+      "export const withoutABody = (name: string) => `block-${name}`;",
+    ],
+  },
+  {
+    rule: "code-checks(no-widened-template)",
+    file: "a-template-that-a-variable-is-given.ts",
+    passes: ['const name = "audience";'],
+    reported: [
+      "export const id = `block-${name}`;",
+      "export let shown = `block-${name}`;",
+    ],
+  },
+  {
+    rule: "code-checks(no-widened-template)",
+    file: "a-template-that-a-property-is-given.ts",
+    passes: ["interface Row { id: string }"],
+    reported: [
+      "export const rowOf = (name: string) => ({ id: `block-${name}` });",
+      "export const rowThatFits = (name: string) => ({ id: `block-${name}` }) satisfies Row;",
+      "export class Block { name = 1; readonly id = `block-${this.name}`; }",
+      "export class Shown { name = 1; shown = `block-${this.name}`; }",
+    ],
+  },
+  {
+    rule: "code-checks(no-widened-template)",
+    file: "both-branches-of-a-conditional.ts",
+    passes: ["export const idOf = (name: string, open: boolean) =>", "  open"],
+    reported: ["    ? `open-${name}`", "    : `closed-${name}`;"],
+  },
+  {
+    rule: "code-checks(no-widened-template)",
+    file: "a-template-inside-a-logical-expression.ts",
+    passes: ['const name = "audience";', "const open = name.length > 1;"],
+    reported: [
+      "export const whenNone = (given?: string) => given ?? `block-${name}`;",
+      "export const whenEmpty = (given: string) => given || `block-${name}`;",
+      "export const whenOpen = () => open && `block-${name}`;",
+      "export const before = (given: string) => `block-${name}` || given;",
+      'export const variable = open ? `open-${name}` : "closed";',
+      'export const property = { id: open ? "open" : `closed-${name}` };',
+      'export const within = open ? "open" : (name ?? `closed-${name}`);',
+    ],
+  },
+  {
+    rule: "code-checks(no-widened-template)",
+    file: "templates-that-the-object-does-not-keep.ts",
+    passes: ["export const blocks = (id: string, open: boolean) => ({"],
+    reported: [
+      "  make: (name: string) => `block-${name}`,",
+      '  state: open ? `open-${id}` : "closed",',
+      "  when: open && `block-${id}`, }) as const;",
+    ],
+  },
+  {
+    rule: "code-checks(no-widened-template)",
+    file: "a-template-that-keeps-its-type.ts",
+    passes: [
+      'type Name = "audience" | "value";',
+      "export const asConst = (name: Name) => `block-${name}` as const;",
+      "export const fits = (name: Name) => `block-${name}` satisfies `block-${Name}`;",
+      "export const fitsAsAWhole = (name: Name, open: boolean) => (open ? `open-${name}` : `closed-${name}`) satisfies `open-${Name}` | `closed-${Name}`;",
+      "export const inAnObject = (name: Name) => ({ id: `block-${name}` }) as const;",
+      "export const inAList = (name: Name) => [{ id: `block-${name}` }] as const;",
+    ],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-widened-template)",
+    file: "a-template-without-a-value.ts",
+    passes: ["export function block() { return `block`; }"],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-widened-template)",
+    file: "a-template-at-another-place.tsx",
+    passes: [
+      "export const given = (name: string) => [String(`block-${name}`), `block-${name}`];",
+      "export const drawn = (name: string) => <p id={`block-${name}`} />;",
+      "export const asked = (name: string) => (`block-${name}` ? 1 : 2);",
+      "export const tagged = (name: string) => String.raw`block-${name}`;",
+      "export const named = (name: string) => ({ [`block-${name}`]: 1 });",
+      "export class Named { static [`block-${Math.E}`] = 1; }",
+    ],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-widened-template)",
+    file: "a-conditional-at-another-place.tsx",
+    passes: [
+      'export const called = (name: string, open: boolean) => String(open ? `open-${name}` : "closed");',
+      "export const calledWithNone = (name: string, given?: string) => String(given ?? `block-${name}`);",
+      'export const listed = (name: string, open: boolean) => [open ? `open-${name}` : "closed"];',
+      "export const listedWithNone = (name: string, given?: string) => [given ?? `block-${name}`];",
+      'export const drawn = (name: string, open: boolean) => <p id={open ? `open-${name}` : "closed"} />;',
+      "export const drawnWithNone = (name: string, given?: string) => <p id={given ?? `block-${name}`} />;",
+    ],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-widened-template)",
+    file: "ids.test.ts",
+    passes: ["export const idOf = (name: string) => `block-${name}`;"],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-widened-template)",
+    file: "ids.test.tsx",
+    passes: ["export const idOf = (name: string) => `block-${name}`;"],
+    reported: [],
+  },
+  {
+    rule: "code-checks(no-widened-template)",
+    file: "ids.test.ts.ts",
+    passes: [],
+    reported: ["export const idOf = (name: string) => `block-${name}`;"],
+  },
 ];
 
 function reportsOfThePlugin(target: string) {
@@ -632,6 +758,11 @@ const messages = [
       'export function send(kind: "assistant" | "user") { return kind; }',
     ],
     says: /Do not write a union of literals in the place of a parameter\. Declare the union once with a name/,
+  },
+  {
+    rule: "code-checks(no-widened-template)",
+    lines: ["export const idOf = (name: string) => `block-${name}`;"],
+    says: /The type of this template literal is widened to string\. Write as const after it/,
   },
 ];
 

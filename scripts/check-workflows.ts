@@ -30,13 +30,13 @@ function workflows() {
         entry.isFile() &&
         ENDINGS_OF_A_WORKFLOW.some((ending) => entry.name.endsWith(ending)),
     )
-    .map((entry) => `${FOLDER_OF_WORKFLOWS}/${entry.name}`)
+    .map((entry) => `${FOLDER_OF_WORKFLOWS}/${entry.name}` as const)
     .toSorted();
 }
 
 function faultsOf(workflow: string, allowed: string[]) {
   return faultsOfTheWorkflow(readFileSync(workflow, "utf8"), allowed).map(
-    (fault) => `${workflow}: ${fault}`,
+    (fault) => `${workflow}: ${fault}` as const,
   );
 }
 

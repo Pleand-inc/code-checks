@@ -26,9 +26,10 @@ const mutate = fileURLToPath(new URL("mutate.ts", import.meta.url));
 
 export const CODE_CHECKS = "node_modules/code-checks";
 
-export const STRYKER = `${CODE_CHECKS}/node_modules/.bin/stryker`;
+export const STRYKER = `${CODE_CHECKS}/node_modules/.bin/stryker` as const;
 
-export const PACKAGE_OF_STRYKER = `${CODE_CHECKS}/node_modules/@stryker-mutator/core/package.json`;
+export const PACKAGE_OF_STRYKER =
+  `${CODE_CHECKS}/node_modules/@stryker-mutator/core/package.json` as const;
 
 export const COMMAND =
   'node --test --test-skip-pattern="a test left out" "lint/**/*.test.ts" "scripts/**/*.test.ts"';
@@ -57,7 +58,7 @@ for (const [file, text] of Object.entries(written)) {
 console.log("what StrykerJS prints");
 const statuses = (process.env.STATUS_OF_STRYKER ?? "0").split(",");
 process.exit(Number(statuses[Math.min(runs.length, statuses.length) - 1]));
-`;
+` as const;
 
 export const SOURCE_OF_A = "export const x = 1;\n";
 
@@ -98,7 +99,8 @@ const argumentsOfTheRuns = z.array(z.array(z.string()));
 
 export function filesOfTheList(entries: unknown[]) {
   return {
-    "parts/entries/all.ts": `export const entries = ${JSON.stringify(entries)};\n`,
+    "parts/entries/all.ts":
+      `export const entries = ${JSON.stringify(entries)};\n` as const,
   };
 }
 
@@ -131,7 +133,8 @@ export function repositoryOfTheCheck(files: Record<string, string> = {}) {
   );
   writeFilesIn(root, {
     [PACKAGE_OF_STRYKER]: '{ "version": "10.1.1" }\n',
-    [`${CODE_CHECKS}/parts/kinds.ts`]: `export const kinds = ${JSON.stringify(KINDS)};\n`,
+    [`${CODE_CHECKS}/parts/kinds.ts`]:
+      `export const kinds = ${JSON.stringify(KINDS)};\n` as const,
   });
   return root;
 }

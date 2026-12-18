@@ -13,7 +13,8 @@ const MILLISECONDS_BETWEEN_TWO_LOOKS = 20;
 
 const MILLISECONDS_THAT_A_STAND_IN_WAITS = 5_000;
 
-export const WAITS_AND_ENDS_BY_ITSELF = `setTimeout(() => {}, ${MILLISECONDS_THAT_A_STAND_IN_WAITS});`;
+export const WAITS_AND_ENDS_BY_ITSELF =
+  `setTimeout(() => {}, ${MILLISECONDS_THAT_A_STAND_IN_WAITS});` as const;
 
 const WAIT_OF_ITS_OWN =
   /\bsetInterval\s*\(|\bsetTimeout\s*\(\s*(?:\(\s*\)\s*=>\s*(?:\{\s*\}|undefined|null)|function\s*\(\s*\)\s*\{\s*\})\s*,\s*\d/g;
@@ -43,7 +44,7 @@ export function filesThatStandInsAreWrittenIn(repository: string) {
 export function waitsOfTheirOwnIn(repository: string) {
   return filesThatStandInsAreWrittenIn(repository).flatMap((file) =>
     linesWithAWaitOfItsOwn(readFileSync(join(repository, file), "utf8")).map(
-      (line) => `${file}:${line}`,
+      (line) => `${file}:${line}` as const,
     ),
   );
 }

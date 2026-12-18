@@ -142,7 +142,7 @@ function partsOfTheCheck(names: string[], entries: Entry[]) {
   if (withoutAnEntry.length > 0) {
     throw new Error(
       withoutAnEntry
-        .map((file) => `${file}: no entry of parts/ names it`)
+        .map((file) => `${file}: no entry of parts/ names it` as const)
         .join("\n"),
     );
   }
@@ -162,9 +162,9 @@ function lineOfAPartKeptOut(
   record: RecordOfARun | undefined,
 ) {
   if (planned.keptOutBy === "M-1") {
-    return `kept out by M-1, no test owns it: ${planned.path}`;
+    return `kept out by M-1, no test owns it: ${planned.path}` as const;
   }
-  return `kept out by M-4, nothing that it watches changed since ${String(record?.commit)}: ${planned.path}`;
+  return `kept out by M-4, nothing that it watches changed since ${String(record?.commit)}: ${planned.path}` as const;
 }
 
 function partsThatRun(parts: PartOfTheCheck[]) {
@@ -313,7 +313,7 @@ function statusOfStryker(wordsOfTheRun: string[]) {
 
 function lineOfTheTests({ group, tests }: RunOfStryker) {
   const paths = group.map(({ planned }) => planned.path).join(", ");
-  return `The tests of ${paths}, ${tests.length}:\n${tests.join("\n")}`;
+  return `The tests of ${paths}, ${tests.length}:\n${tests.join("\n")}` as const;
 }
 
 function reportsOfTheRun() {

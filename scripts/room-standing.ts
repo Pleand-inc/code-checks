@@ -12,7 +12,7 @@ export function timeOfDay(time: string) {
 }
 
 export function processesIn(count: number) {
-  return count === 1 ? "1 process" : `${count} processes`;
+  return count === 1 ? "1 process" : (`${count} processes` as const);
 }
 
 function runningIn(entries: NumberedEntry[]) {
@@ -95,11 +95,11 @@ function whatHolds(standing: Standing) {
   return [
     ...standing.running.map(
       (command) =>
-        `${processesIn(command.processes)} running in ${command.folder} since ${timeOfDay(command.since)}`,
+        `${processesIn(command.processes)} running in ${command.folder} since ${timeOfDay(command.since)}` as const,
     ),
     ...standing.ahead.map(
       ({ entry }) =>
-        `${processesIn(entry.processes)} waiting ahead in ${entry.folder}`,
+        `${processesIn(entry.processes)} waiting ahead in ${entry.folder}` as const,
     ),
     ...busyCoresIn(standing),
     ...freeMemoryIn(standing),
@@ -107,9 +107,9 @@ function whatHolds(standing: Standing) {
 }
 
 export function lineOfWaiting(standing: Standing) {
-  return `Waiting for room for ${processesIn(standing.processes)}, limit ${standing.limit}: ${whatHolds(standing)}.`;
+  return `Waiting for room for ${processesIn(standing.processes)}, limit ${standing.limit}: ${whatHolds(standing)}.` as const;
 }
 
 export function lineOfGivingUp(standing: Standing, minutes: number) {
-  return `No room in ${minutes} minutes for ${processesIn(standing.processes)}, limit ${standing.limit}: ${whatHolds(standing)}.`;
+  return `No room in ${minutes} minutes for ${processesIn(standing.processes)}, limit ${standing.limit}: ${whatHolds(standing)}.` as const;
 }

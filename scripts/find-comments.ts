@@ -42,7 +42,7 @@ function commentsOf(file: string) {
     return [];
   }
   return commentLineNumbers(syntax, readFileSync(path, "utf8")).map(
-    (lineNumber) => `${file}:${lineNumber}`,
+    (lineNumber) => `${file}:${lineNumber}` as const,
   );
 }
 

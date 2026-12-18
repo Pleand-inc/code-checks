@@ -18,7 +18,7 @@ function endOfABlockComment(text: string, start: number) {
 }
 
 function endOfARawString(text: string, start: number, opener: string) {
-  const closer = `"${opener.slice(opener.indexOf("r") + 1, -1)}`;
+  const closer = `"${opener.slice(opener.indexOf("r") + 1, -1)}` as const;
   const close = text.indexOf(closer, start + opener.length);
   return close === -1 ? text.length : close + closer.length;
 }

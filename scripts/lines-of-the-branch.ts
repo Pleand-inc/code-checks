@@ -22,7 +22,7 @@ export function runsOfAddedLinesIn(diff: string) {
     }),
   )
     .filter(({ count }) => count > 0)
-    .map(({ first, count }) => `${first}-${first + count - 1}`);
+    .map(({ first, count }) => `${first}-${first + count - 1}` as const);
 }
 
 export function holdsARange(name: string) {
@@ -52,7 +52,9 @@ export function narrowedNamesIn(root: string, names: string[]) {
       const runs = runsOfAddedLinesIn(
         gitIn(root, ["diff", "--unified=0", base(), "--", file]),
       );
-      return runs.length === 0 ? [file] : runs.map((run) => `${file}:${run}`);
+      return runs.length === 0
+        ? [file]
+        : runs.map((run) => `${file}:${run}` as const);
     });
   });
 }
