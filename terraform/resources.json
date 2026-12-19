@@ -1,0 +1,42 @@
+{
+  "argumentsThatKeepASecret": [
+    {
+      "resource": "vercel_project_environment_variable",
+      "argument": "value",
+      "writeOnly": "value_wo"
+    },
+    {
+      "resource": "vercel_shared_environment_variable",
+      "argument": "value",
+      "writeOnly": "value_wo"
+    },
+    {
+      "resource": "aws_ssm_parameter",
+      "argument": "value",
+      "writeOnly": "value_wo"
+    },
+    {
+      "resource": "aws_db_instance",
+      "argument": "password",
+      "writeOnly": "password_wo"
+    }
+  ],
+  "resourcesWhoseSecretTheStateKeeps": [
+    "github_actions_secret",
+    "github_actions_environment_secret",
+    "neon_api_key",
+    "neon_org_api_key",
+    "neon_service_credential",
+    "cloudflare_api_token",
+    "cloudflare_account_token",
+    "vercel_project_environment_variables"
+  ],
+  "resourcesThatHoldData": [
+    "neon_project",
+    "neon_branch",
+    "neon_database",
+    "vercel_project",
+    "github_repository",
+    "cloudflare_r2_bucket"
+  ]
+}
