@@ -8,7 +8,7 @@ import {
   syntaxOf,
 } from "code-checks/scripts/comment-lines";
 
-const GENERATED_FILES = ["pnpm-lock.yaml"];
+const GENERATED_FILES = ["pnpm-lock.yaml", ".terraform.lock.hcl"];
 
 const { values: options } = parseArgs({
   options: {
