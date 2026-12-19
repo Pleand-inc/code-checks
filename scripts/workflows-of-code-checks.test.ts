@@ -71,3 +71,26 @@ test("no step of the workflow of code-checks sets cache or uses actions/cache or
     [],
   );
 });
+
+test("a step of the workflow of code-checks before pnpm test installs Terraform 1.17.3 with hashicorp/setup-terraform pinned by a commit and without its wrapper", () => {
+  const setup = stepsOfTheWorkflow.findIndex((step) =>
+    String(step.uses).startsWith("hashicorp/setup-terraform@"),
+  );
+  const tests = stepsOfTheWorkflow.findIndex(
+    (step) => step.run === "pnpm test",
+  );
+  assert.deepEqual(
+    {
+      before: setup !== -1 && setup < tests,
+      pinned: /^hashicorp\/setup-terraform@[0-9a-f]{40}$/.test(
+        String(stepsOfTheWorkflow[setup]?.uses),
+      ),
+      with: stepsOfTheWorkflow[setup]?.with,
+    },
+    {
+      before: true,
+      pinned: true,
+      with: { terraform_version: "1.17.3", terraform_wrapper: false },
+    },
+  );
+});

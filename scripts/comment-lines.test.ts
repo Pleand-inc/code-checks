@@ -26,6 +26,12 @@ test("gives each file kind its comment syntax, and none to a kind it does not re
     ".husky/README.md",
     "src/main.rs",
     "tool/main.swift",
+    "infra/main.tf",
+    "infra/prod.tfvars",
+    "infra/tests/main.tftest.hcl",
+    "infra/backend.hcl",
+    "infra/main.tf.json",
+    "infra/tests/main.tftest.json",
     "scripts/a.ts",
     "LICENSE",
     ".husky/_/husky.sh.bak",
@@ -50,6 +56,12 @@ test("gives each file kind its comment syntax, and none to a kind it does not re
       [".husky/README.md", "markdown"],
       ["src/main.rs", "rust"],
       ["tool/main.swift", "swift"],
+      ["infra/main.tf", "terraform"],
+      ["infra/prod.tfvars", "terraform"],
+      ["infra/tests/main.tftest.hcl", "terraform"],
+      ["infra/backend.hcl", "terraform"],
+      ["infra/main.tf.json", undefined],
+      ["infra/tests/main.tftest.json", undefined],
       ["scripts/a.ts", undefined],
       ["LICENSE", undefined],
       [".husky/_/husky.sh.bak", undefined],
@@ -204,6 +216,26 @@ test("swift syntax: the lines that the reading of Swift text gives, a documentat
       text("print(1) // one", "/// two", 'let slashes = "//"'),
     ),
     [1, 2],
+  );
+});
+
+test("terraform syntax: the lines that the reading of Terraform text gives, a comment after a value among them and no comment characters of a string", () => {
+  assert.deepEqual(
+    commentLineNumbers(
+      "terraform",
+      text('a = "#"', "b = 1 # two", "// three", 'c = "${d /* four */}"'),
+    ),
+    [2, 3, 4],
+  );
+});
+
+test("a line a tool reads: in a Terraform file the editor mode line at its start, and not a second comment", () => {
+  assert.deepEqual(
+    commentLineNumbers(
+      "terraform",
+      text("# -*- mode: hcl -*-", "# -*- mode: hcl -*-"),
+    ),
+    [2],
   );
 });
 

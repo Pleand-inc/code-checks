@@ -89,7 +89,7 @@ export const entries = [
     path: "scripts/comment-lines.ts",
     layer: "L",
     summary:
-      "Gives the comment syntax of a file from its path, and the numbers of the lines where a comment starts in a text of that syntax; the lines of a Rust file and of a Swift file come from the reading of the text of that language.",
+      "Gives the comment syntax of a file from its path, none to a Terraform file in JSON, and the numbers of the lines where a comment starts in a text of that syntax; the lines of a Rust file, of a Swift file and of a Terraform file come from the reading of the text of that language.",
     owns: ["scripts/comment-lines.test.ts"],
     waits: [],
     stays: [{ code: 'line.replaceAll(INLINE_CODE, "")', kind: "S-5" }],
@@ -145,7 +145,7 @@ export const entries = [
     path: "scripts/find-comments.ts",
     layer: "E",
     summary:
-      "The comment check: reads each file that git does not ignore under the folder that --root names, or else the folder it is started in, the lockfile of pnpm left out, prints the path and the line of each comment, and ends with 1 when it printed one and with 2 when git or a file could not be read.",
+      "The comment check: reads each file that git does not ignore under the folder that --root names, or else the folder it is started in, the lockfile of pnpm and the lock file of Terraform left out, prints the path and the line of each comment, and ends with 1 when it printed one and with 2 when git or a file could not be read.",
     owns: ["scripts/find-comments.test.ts"],
     waits: [
       {
@@ -244,6 +244,38 @@ export const entries = [
       {
         on: "the end of swift format",
         bound: "none of time; the formatter ends when the files are read",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/lint-terraform.ts",
+    layer: "E",
+    summary:
+      "The command of the lint of Terraform, which asks terraform for its version, takes the Terraform files that git lists under the folder that --sources names, checks the form of each with terraform fmt, initializes the folder without its backend and with a read-only lock file and validates it, with the working data of Terraform in a temporary folder that it removes, reads the text with the settings of terraform/, refuses a Terraform file in JSON by its name, and prints the faults of the three.",
+    owns: ["scripts/lint-terraform.test.ts"],
+    waits: [
+      {
+        on: "the end of terraform version",
+        bound: "none of time; terraform answers from the machine",
+      },
+      {
+        on: "the end of git ls-files",
+        bound: "none of time; git answers from the local repository",
+      },
+      {
+        on: "the end of terraform fmt",
+        bound: "none of time; terraform ends when the files are read",
+      },
+      {
+        on: "the end of terraform init",
+        bound:
+          "none in the code; terraform gives up on a registry that it cannot reach after its own attempts",
+      },
+      {
+        on: "the end of terraform validate",
+        bound: "none of time; terraform ends when the folder is validated",
       },
     ],
     stays: [],
@@ -603,6 +635,39 @@ export const entries = [
     owns: ["scripts/swift-text.test.ts"],
     waits: [],
     stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/terraform-reading.ts",
+    layer: "L",
+    summary:
+      "Reads the text of a Terraform file into tokens, the code inside the interpolation and the directive of a string or a heredoc among them, and gives the lines where a comment starts, the blocks of the file with their type, their labels and their arguments, the entries of an object, the text of a string without an interpolation and whether a value is one word.",
+    owns: ["scripts/terraform-reading.test.ts"],
+    waits: [],
+    stays: [{ code: 'kind: "heredoc", start, end', kind: "S-5" }],
+    from: [],
+  },
+  {
+    path: "scripts/terraform-resources.ts",
+    layer: "L",
+    summary:
+      "Reads the settings of the lint of Terraform: the arguments that keep a secret in the state with their write-only argument, the resources whose secret the state keeps and the resources that hold data.",
+    owns: ["scripts/terraform-resources.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/terraform-text.ts",
+    layer: "L",
+    summary:
+      "Gives the lines of the forms that the lint of Terraform refuses by the text of the files of a folder: a hidden difference, code that the place of use does not show, count in a resource, a root module without one version of Terraform, a version without an upper bound, a provider without a version, a pre-release not pinned, a block of a provider that its module does not name, a secret that the state keeps, a resource that holds data without prevent_destroy, prevent_destroy turned off and a removed block that destroys.",
+    owns: ["scripts/terraform-text.test.ts"],
+    waits: [],
+    stays: [
+      { code: 'block.labels[0] ?? ""', kind: "S-5" },
+      { code: 'literalOf(constraint.value) ?? ""', kind: "S-5" },
+    ],
     from: [],
   },
   {

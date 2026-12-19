@@ -124,3 +124,71 @@ test("prints file and line of a directive of the formatter in a Swift file, and 
     { status: 1, reported: ["tool/main.swift:2"], firstLineOfError: "" },
   );
 });
+
+function lines(...texts: string[]) {
+  return `${texts.join("\n")}\n`;
+}
+
+test("prints file and line of a comment that starts with #, with // or with /* in a .tf, a .tfvars, a .tftest.hcl and a .hcl file, after a value and inside an interpolation too, and exits with 1", () => {
+  assert.deepEqual(
+    findComments(
+      trackedRepository({
+        "infra/main.tf": lines(
+          "locals {",
+          "  e = 1 # after a value",
+          '  f = "${local.a /* inside */}"',
+          "}",
+        ),
+        "infra/prod.tfvars": lines("// one", 'name = "a"'),
+        "infra/tests/main.tftest.hcl": lines(
+          "/* one",
+          "   two */",
+          'run "main" {}',
+        ),
+        "infra/backend.hcl": lines("# one", 'bucket = "state"'),
+      }),
+    ),
+    {
+      status: 1,
+      reported: [
+        "infra/backend.hcl:1",
+        "infra/main.tf:2",
+        "infra/main.tf:3",
+        "infra/prod.tfvars:1",
+        "infra/tests/main.tftest.hcl:1",
+      ],
+      firstLineOfError: "",
+    },
+  );
+});
+
+test("does not report the characters of a comment inside a string or a heredoc of a Terraform file, the editor mode line at its start, the lock file of Terraform or a Terraform file in JSON", () => {
+  assert.deepEqual(
+    findComments(
+      trackedRepository({
+        "infra/main.tf": lines(
+          "# -*- mode: hcl -*-",
+          "locals {",
+          '  a = "x # not a comment // nor this"',
+          '  b = "${"#"}"',
+          '  c = "$${literal} %%{literal}"',
+          "  d = <<EOT",
+          "# not a comment",
+          "EOT",
+          "  e = <<-EOT",
+          "    # not a comment",
+          "    EOT",
+          "}",
+        ),
+        "infra/.terraform.lock.hcl": lines(
+          '# This file is maintained automatically by "terraform init".',
+          "# Manual edits may be lost in future updates.",
+          "# a third line",
+        ),
+        "infra/main.tf.json": lines("// one", '{"locals": {}}'),
+        "infra/tests/main.tftest.json": lines("// one", '{"run": {}}'),
+      }),
+    ),
+    { status: 0, reported: [], firstLineOfError: "" },
+  );
+});
