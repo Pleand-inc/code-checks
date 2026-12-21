@@ -31,6 +31,7 @@
       }
     ],
     "typescript/no-non-null-assertion": "error",
+    "unicorn/require-post-message-target-origin": "off",
     "typescript/no-unsafe-argument": "error",
     "typescript/no-unsafe-assignment": "error",
     "typescript/no-unsafe-call": "error",

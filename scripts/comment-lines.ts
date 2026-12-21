@@ -13,6 +13,7 @@ const OPENING_FENCE = /^\s*(`{3,}|~{3,})/;
 const CLOSING_FENCE = /^\s*(`{3,}|~{3,})\s*$/;
 const INTERPRETER_LINE = /^#!(?!\[)/;
 const EDITOR_MODE_MARK = "-*-";
+const MARK_OF_MARKDOWN = /^<!-- *[A-Za-z0-9-]+ *-->$/;
 
 export function syntaxOf(file: string) {
   if (FILE_OF_TERRAFORM_IN_JSON.test(file)) {
@@ -80,8 +81,11 @@ function searchableLines(syntax: SyntaxOfLines, lines: string[]) {
   return lines;
 }
 
-function isReadByTool(lines: string[], index: number) {
+function isReadByTool(syntax: Syntax, lines: string[], index: number) {
   const isFirst = index === 0;
+  if (syntax === "markdown") {
+    return isFirst && MARK_OF_MARKDOWN.test(lines[index]);
+  }
   const followsInterpreter = index === 1 && INTERPRETER_LINE.test(lines[0]);
   const namesInterpreter = isFirst && INTERPRETER_LINE.test(lines[index]);
   const setsEditorMode =
@@ -108,6 +112,6 @@ function numbersOfTheLinesWithAComment(syntax: Syntax, text: string) {
 export function commentLineNumbers(syntax: Syntax, text: string) {
   const lines = text.split("\n");
   return numbersOfTheLinesWithAComment(syntax, text).filter(
-    (number) => !isReadByTool(lines, number - 1),
+    (number) => !isReadByTool(syntax, lines, number - 1),
   );
 }
