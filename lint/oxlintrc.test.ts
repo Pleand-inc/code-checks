@@ -1,9 +1,20 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import { test } from "node:test";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { listingOfTheLint } from "code-checks/scripts/lint-of-a-test";
+import {
+  listingOfTheLint,
+  reportsOfTheLint,
+} from "code-checks/scripts/lint-of-a-test";
 import * as z from "zod";
 
 const RULES_OF_THE_PLUGIN = [
@@ -55,6 +66,88 @@ test("oxlintrc.json turns on each rule of the plugin under the name code-checks,
       home: rulesOfAPlugin(on, "home"),
     },
     { codeChecks: RULES_OF_THE_PLUGIN, home: [] },
+  );
+});
+
+const settingsOfCodeChecks = fileURLToPath(
+  new URL("../oxlintrc.json", import.meta.url),
+);
+
+const sampleFolder = mkdtempSync(join(tmpdir(), "code-checks-settings-"));
+
+after(() => rmSync(sampleFolder, { recursive: true }));
+
+const settingsThatExtend = join(sampleFolder, "extending.json");
+writeFileSync(
+  settingsThatExtend,
+  JSON.stringify({ extends: [settingsOfCodeChecks] }),
+);
+
+const CALL_WITH_ONE_ARGUMENT = [
+  "export function tell(holder) {",
+  '  holder.port.postMessage("one");',
+  "}",
+  "",
+].join("\n");
+
+const LINTS_OF_THE_CALL = [
+  { file: "port.ts", settings: settingsOfCodeChecks },
+  { file: "port.js", settings: settingsOfCodeChecks },
+  { file: "extended.ts", settings: settingsThatExtend },
+];
+
+function reportsOfUnicorn(target: string, settings: string) {
+  return reportsOfTheLint(target, settings).filter(({ code }) =>
+    code?.startsWith("unicorn("),
+  );
+}
+
+for (const { file, settings } of LINTS_OF_THE_CALL) {
+  test(`a call of postMessage with one argument in ${file} is not reported under ${settings === settingsOfCodeChecks ? "the settings of code-checks" : "settings that extend them"}`, () => {
+    const target = join(sampleFolder, file);
+    writeFileSync(target, CALL_WITH_ONE_ARGUMENT);
+    assert.deepEqual(reportsOfUnicorn(target, settings), []);
+  });
+}
+
+const SEVERITIES_THAT_TURN_OFF = new Set<unknown>(["off", "allow", 0]);
+
+const rulesAsWritten = z.object({ rules: z.record(z.string(), z.unknown()) });
+
+test("oxlintrc.json turns off the rule on the target origin of postMessage and no other rule", () => {
+  const { rules } = rulesAsWritten.parse(
+    JSON.parse(readFileSync(settingsOfCodeChecks, "utf8")),
+  );
+  assert.deepEqual(
+    Object.entries(rules)
+      .filter(([, written]) =>
+        SEVERITIES_THAT_TURN_OFF.has(
+          Array.isArray(written) ? written[0] : written,
+        ),
+      )
+      .map(([name]) => name),
+    ["unicorn/require-post-message-target-origin"],
+  );
+});
+
+test("another rule of the category suspicious still reports under the settings of code-checks", () => {
+  const target = join(sampleFolder, "shadow.ts");
+  writeFileSync(
+    target,
+    [
+      "export const count = 1;",
+      "export function next() {",
+      "  const count = 2;",
+      "  return count;",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    reportsOfTheLint(target, settingsOfCodeChecks).filter(
+      ({ code }) => code === "eslint(no-shadow)",
+    ),
+    [{ code: "eslint(no-shadow)", line: 3 }],
   );
 });
 
