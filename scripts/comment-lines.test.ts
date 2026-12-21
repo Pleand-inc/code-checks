@@ -199,6 +199,59 @@ test("a line a tool reads: an editor mode line between two marks, first or right
   );
 });
 
+test("a line a tool reads: in a Markdown file a mark of one word on the first line, with spaces around the word or without, and a comment after it is reported", () => {
+  assert.deepEqual(
+    ["<!-- vault-recovery-folder -->", "<!--mark-2-->", "<!-- Mark -->"].map(
+      (mark) => commentLineNumbers("markdown", text(mark, "<!-- note -->")),
+    ),
+    [[2], [2], [2]],
+  );
+});
+
+test("a line a tool reads: a mark of a Markdown file further down is a comment, also after empty lines", () => {
+  assert.deepEqual(
+    [
+      commentLineNumbers("markdown", text("# Title", "<!-- mark -->")),
+      commentLineNumbers("markdown", text("", "", "<!-- mark -->")),
+    ],
+    [[2], [3]],
+  );
+});
+
+const FIRST_LINES_THAT_ARE_NO_MARK = [
+  "<!-- two words -->",
+  "<!-- mark --> text",
+  "text <!-- mark -->",
+  "<!-- mark --><!-- mark -->",
+  "<!-- a_mark -->",
+  "<!-- 표식 -->",
+  "<!---->",
+  "<!-- mark",
+];
+
+for (const firstLine of FIRST_LINES_THAT_ARE_NO_MARK) {
+  test(`a line a tool reads: the first line ${firstLine} of a Markdown file is no mark`, () => {
+    assert.deepEqual(
+      commentLineNumbers("markdown", text(firstLine, "-->")),
+      [1],
+    );
+  });
+}
+
+test("a line a tool reads: a mark of a Markdown file on the first line of a file of another syntax is a comment", () => {
+  assert.deepEqual(commentLineNumbers("hash", "# <!-- mark -->"), [1]);
+});
+
+test("a line a tool reads: a directive of another tool further down is reported", () => {
+  assert.deepEqual(
+    commentLineNumbers(
+      "hash",
+      text("key: 1", "other: 2", "# yamllint disable-line rule:line-length"),
+    ),
+    [3],
+  );
+});
+
 test("rust syntax: the lines that the reading of Rust text gives, a documentation comment among them and no slashes of a string", () => {
   assert.deepEqual(
     commentLineNumbers(
