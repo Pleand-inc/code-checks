@@ -18,7 +18,7 @@ function importOfAScriptIn(root: string) {
     JSON.parse(readFileSync(join(root, "package.json"), "utf8")),
   );
   return new RegExp(
-    `["']${RegExp.escape(name)}/(scripts|parts)/([\\w/-]+)["']`,
+    `["']${RegExp.escape(name)}/(scripts|parts|values)/([\\w/-]+)["']`,
     "g",
   );
 }
