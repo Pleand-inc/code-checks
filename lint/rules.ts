@@ -379,6 +379,74 @@ function templateVisitor(context: Context) {
   };
 }
 
+const schemasOfANumber = new Set([
+  "number",
+  "int",
+  "int32",
+  "uint32",
+  "float32",
+  "float64",
+  "nan",
+]);
+
+function picksTheItemsOfAType(node: ESTree.TSNumberKeyword) {
+  const parent = node.parent;
+  return parent.type === "TSIndexedAccessType" && parent.indexType === node;
+}
+
+function isTheName(node: ESTree.Node, name: string) {
+  return node.type === "Identifier" && node.name === name;
+}
+
+function memberOf(node: ESTree.Node) {
+  if (node.type !== "MemberExpression" || node.computed) return undefined;
+  if (node.property.type !== "Identifier") return undefined;
+  return { holder: node.object, name: node.property.name };
+}
+
+function isTheCoercionOfZod(node: ESTree.Node) {
+  const member = memberOf(node);
+  return (
+    member !== undefined &&
+    member.name === "coerce" &&
+    isTheName(member.holder, "z")
+  );
+}
+
+function isASchemaOfANumber(callee: ESTree.Node) {
+  const member = memberOf(callee);
+  if (member === undefined) return false;
+  if (isTheName(member.holder, "z")) return schemasOfANumber.has(member.name);
+  return member.name === "number" && isTheCoercionOfZod(member.holder);
+}
+
+function bareNumberVisitor(context: Context) {
+  return {
+    TSNumberKeyword(node: ESTree.TSNumberKeyword) {
+      if (picksTheItemsOfAType(node)) return;
+      if (node.parent.type === "TSTemplateLiteralType") return;
+      context.report({
+        node,
+        message:
+          "Do not write the type number here. Give the number its kind with code-checks/values, and take a kind where a number is taken.",
+      });
+    },
+  };
+}
+
+function schemaOfABareNumberVisitor(context: Context) {
+  return {
+    CallExpression(node: ESTree.CallExpression) {
+      if (!isASchemaOfANumber(node.callee)) return;
+      context.report({
+        node,
+        message:
+          "Do not write a schema of a bare number here. Use a schema that gives the number its kind.",
+      });
+    },
+  };
+}
+
 const plugin = {
   meta: { name: "code-checks" },
   rules: {
@@ -424,6 +492,8 @@ const plugin = {
     "no-shape-written-twice": { create: shapeVisitor },
     "no-literal-union-in-a-parameter": { create: unionVisitor },
     "no-widened-template": { create: templateVisitor },
+    "no-bare-number": { create: bareNumberVisitor },
+    "no-schema-of-a-bare-number": { create: schemaOfABareNumberVisitor },
   },
 } satisfies Plugin;
 

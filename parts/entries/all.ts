@@ -5,8 +5,8 @@ export const entries = [
     path: "lint/rules.ts",
     layer: "R",
     summary:
-      "The Oxlint plugin code-checks, whose rules report a comment, a return type, the type of a variable that has a value, an intersection type, an environment of its own or pnpm in a process that a test starts, an object shape that a file writes twice, a union of literals in the place of a parameter, and a template literal whose type is widened to string.",
-    owns: ["lint/rules.test.ts"],
+      "The Oxlint plugin code-checks, whose rules report a comment, a return type, the type of a variable that has a value, an intersection type, an environment of its own or pnpm in a process that a test starts, an object shape that a file writes twice, a union of literals in the place of a parameter, a template literal whose type is widened to string, the type number that a file writes, and a schema of zod for a bare number.",
+    owns: ["lint/rules.test.ts", "lint/numbers.test.ts"],
     waits: [],
     stays: [
       { code: 'property.key.type === "Identifier"', kind: "S-2" },
@@ -15,6 +15,8 @@ export const entries = [
       { code: 'specifier.imported.type === "Identifier"', kind: "S-2" },
       { code: "switch (parent?.type) {", kind: "S-8" },
       { code: 'value.parent?.type === "TSAsExpression"', kind: "S-8" },
+      { code: 'parent.type === "TSIndexedAccessType"', kind: "S-2" },
+      { code: 'node.type === "Identifier" && node.name === name', kind: "S-2" },
     ],
     from: [],
   },
@@ -674,7 +676,7 @@ export const entries = [
     path: "scripts/tests-of-files.ts",
     layer: "L",
     summary:
-      "Gives the files that a test reaches and the files that it starts, tells a test file and one that stands under lint/ or scripts/, and gives those test files and the files that patterns match.",
+      "Gives the files that a test reaches, through an import of scripts/, parts/ or values/ by the name of the package among them, and the files that it starts, tells a test file and one that stands under lint/ or scripts/, and gives those test files and the files that patterns match.",
     owns: ["scripts/tests-of-files.test.ts"],
     waits: [],
     stays: [
@@ -739,6 +741,46 @@ export const entries = [
     summary:
       "Gives the faults of the text of one workflow of GitHub Actions: a job whose runner is not one label or not one of the runners that are allowed, a step that saves a cache in a workflow that no push starts, and a text that is not a workflow.",
     owns: ["scripts/workflow-faults.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "values/hours.ts",
+    layer: "L",
+    summary:
+      "Gives the hours of a day and the minutes of an hour as lists of whole numbers with their types, and finds a number in such a list.",
+    owns: ["scripts/values-hours.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "values/kind.ts",
+    layer: "L",
+    summary:
+      "Makes a kind of number from its names and its set, which makes a number of the kind, tells one, sums them and throws for a number outside the set, and gives the bare number of a kind and the quotient of two numbers in a kind.",
+    owns: ["scripts/values-kind.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "values/places.ts",
+    layer: "L",
+    summary:
+      "Gives the kind of a place in a list and the kind of a number of days, reads the item of a list at a place, and gives the items of a list with their places.",
+    owns: ["scripts/values-places.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "values/sets.ts",
+    layer: "L",
+    summary:
+      "Gives the six sets that a kind of number is made of: any number, the finite numbers, the whole numbers, the numbers from 0, the whole numbers from 0 and the numbers from 0 to 1.",
+    owns: ["scripts/values-sets.test.ts"],
     waits: [],
     stays: [],
     from: [],

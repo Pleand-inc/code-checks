@@ -153,6 +153,20 @@ test("a test reaches a module of parts/ in a folder at any depth that it imports
   );
 });
 
+test("a test reaches a module of values/ that it imports through the name of the package, and the module of values/ that this one imports", () => {
+  const codeChecks = repositoryOfGitWith({
+    "package.json": JSON.stringify({ name: "code-checks" }),
+    "values/kind.ts": 'import type { SetOf } from "code-checks/values/sets";\n',
+    "values/sets.ts": "",
+    "scripts/values-kind.test.ts":
+      'import { kindOf } from "code-checks/values/kind";\n',
+  });
+  assert.deepEqual(
+    [...filesReachedBy(codeChecks, "scripts/values-kind.test.ts")],
+    ["values/kind.ts", "values/sets.ts"],
+  );
+});
+
 test("in code-checks, a test that imports code-checks/parts/check reaches parts/check.ts and the parts/read.ts that it imports through the name of the package", () => {
   const codeChecks = repositoryOfGitWith({
     "package.json": JSON.stringify({ name: "code-checks" }),
