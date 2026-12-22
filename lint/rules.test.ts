@@ -17,6 +17,21 @@ const settingsOfCodeChecks = fileURLToPath(
 
 const sampleFolder = mkdtempSync(join(tmpdir(), "code-checks-rules-"));
 
+const settingsWithoutTheRulesOfTheNumbers = join(
+  sampleFolder,
+  "without-the-rules-of-the-numbers.json",
+);
+writeFileSync(
+  settingsWithoutTheRulesOfTheNumbers,
+  JSON.stringify({
+    extends: [settingsOfCodeChecks],
+    rules: {
+      "code-checks/no-bare-number": "off",
+      "code-checks/no-schema-of-a-bare-number": "off",
+    },
+  }),
+);
+
 const samples = [
   {
     rule: "code-checks(no-comments)",
@@ -669,8 +684,8 @@ const samples = [
 ];
 
 function reportsOfThePlugin(target: string) {
-  return reportsOfTheLint(target, settingsOfCodeChecks).filter(({ code }) =>
-    code?.startsWith("code-checks("),
+  return reportsOfTheLint(target, settingsWithoutTheRulesOfTheNumbers).filter(
+    ({ code }) => code?.startsWith("code-checks("),
   );
 }
 

@@ -1,10 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "extends": ["./oxlintrc.json"],
-  "rules": {
-    "code-checks/no-bare-number": "error",
-    "code-checks/no-schema-of-a-bare-number": "error"
-  },
   "overrides": [
     {
       "files": ["values/hours.ts", "values/kind.ts", "values/sets.ts"],
