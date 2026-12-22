@@ -26,6 +26,7 @@ test("gives each file kind its comment syntax, and none to a kind it does not re
     ".husky/README.md",
     "src/main.rs",
     "tool/main.swift",
+    "config/init.scm",
     "infra/main.tf",
     "infra/prod.tfvars",
     "infra/tests/main.tftest.hcl",
@@ -56,6 +57,7 @@ test("gives each file kind its comment syntax, and none to a kind it does not re
       [".husky/README.md", "markdown"],
       ["src/main.rs", "rust"],
       ["tool/main.swift", "swift"],
+      ["config/init.scm", "scheme"],
       ["infra/main.tf", "terraform"],
       ["infra/prod.tfvars", "terraform"],
       ["infra/tests/main.tftest.hcl", "terraform"],
@@ -272,6 +274,16 @@ test("swift syntax: the lines that the reading of Swift text gives, a documentat
   );
 });
 
+test("scheme syntax: the lines that the reading of Scheme text gives, a form that is left out among them and no semicolon of a string", () => {
+  assert.deepEqual(
+    commentLineNumbers(
+      "scheme",
+      text("(define one 1) ; one", "(list 1 #;(two) 2)", '(define mark ";")'),
+    ),
+    [1, 2],
+  );
+});
+
 test("terraform syntax: the lines that the reading of Terraform text gives, a comment after a value among them and no comment characters of a string", () => {
   assert.deepEqual(
     commentLineNumbers(
@@ -297,6 +309,16 @@ test("a line a tool reads: in a Swift file the interpreter line and the editor m
     commentLineNumbers(
       "swift",
       text("#!/usr/bin/env swift", "// -*- mode: swift -*-", "// three"),
+    ),
+    [3],
+  );
+});
+
+test("a line a tool reads: in a Scheme file the interpreter line and the editor mode line after it, and not a third comment", () => {
+  assert.deepEqual(
+    commentLineNumbers(
+      "scheme",
+      text("#!/usr/bin/env scheme", ";; -*- mode: scheme -*-", "; three"),
     ),
     [3],
   );
