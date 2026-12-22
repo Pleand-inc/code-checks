@@ -178,7 +178,7 @@ test("the lint and the format of code-checks name their settings, and code-check
       ),
     },
     {
-      lint: "oxlint --deny-warnings --config oxlintrc.json",
+      lint: "oxlint --deny-warnings --config oxlintrc.own.json",
       format: "oxfmt --config oxfmtrc.json",
       formatCheck: "oxfmt --check --config oxfmtrc.json",
       found: [],
