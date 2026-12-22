@@ -1,4 +1,5 @@
 import { commentLinesOfRust } from "code-checks/scripts/rust-text";
+import { commentLinesOfScheme } from "code-checks/scripts/scheme-text";
 import { commentLinesOfSwift } from "code-checks/scripts/swift-text";
 import { commentLinesOfTerraform } from "code-checks/scripts/terraform-reading";
 import { plain } from "code-checks/values/kind";
@@ -36,6 +37,9 @@ export function syntaxOf(file: string) {
   if (file.endsWith(".swift")) {
     return "swift";
   }
+  if (file.endsWith(".scm")) {
+    return "scheme";
+  }
   if (FILE_WITH_HASH_COMMENTS.test(file)) {
     return "hash";
   }
@@ -44,7 +48,7 @@ export function syntaxOf(file: string) {
 
 type Syntax = NonNullable<ReturnType<typeof syntaxOf>>;
 
-type SyntaxOfLines = Exclude<Syntax, "rust" | "swift" | "terraform">;
+type SyntaxOfLines = Exclude<Syntax, "rust" | "swift" | "scheme" | "terraform">;
 
 const COMMENT = {
   slash: /\/\/|\/\*/,
@@ -103,6 +107,9 @@ function numbersOfTheLinesWithAComment(syntax: Syntax, text: string) {
   }
   if (syntax === "swift") {
     return commentLinesOfSwift(text);
+  }
+  if (syntax === "scheme") {
+    return commentLinesOfScheme(text);
   }
   if (syntax === "terraform") {
     return commentLinesOfTerraform(text);

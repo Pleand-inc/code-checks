@@ -92,7 +92,7 @@ export const entries = [
     path: "scripts/comment-lines.ts",
     layer: "L",
     summary:
-      "Gives the comment syntax of a file from its path, none to a Terraform file in JSON, and the numbers of the lines where a comment starts in a text of that syntax; the lines of a Rust file, of a Swift file and of a Terraform file come from the reading of the text of that language.",
+      "Gives the comment syntax of a file from its path, none to a Terraform file in JSON, and the numbers of the lines where a comment starts in a text of that syntax; the lines of a Rust file, of a Swift file, of a Terraform file and of a Scheme file come from the reading of the text of that language.",
     owns: ["scripts/comment-lines.test.ts"],
     waits: [],
     stays: [{ code: 'line.replaceAll(INLINE_CODE, "")', kind: "S-5" }],
@@ -178,7 +178,7 @@ export const entries = [
     path: "scripts/kinds-of-numbers.ts",
     layer: "L",
     summary:
-      "Makes the kinds of the numbers that code-checks alone uses: a count of processes, cores, a percent, the number of an entry, a column, the id of a node and a count of paths.",
+      "Makes the kinds of the numbers that code-checks alone uses: a count of processes, cores, a percent, the number of an entry, a column, the id of a node, a count of paths and a depth.",
     owns: ["scripts/kinds-of-numbers.test.ts"],
     waits: [],
     stays: [],
@@ -252,6 +252,21 @@ export const entries = [
         kind: "S-1",
       },
     ],
+    from: [],
+  },
+  {
+    path: "scripts/lint-scheme.ts",
+    layer: "E",
+    summary:
+      "The command of the lint of Scheme, which takes the Scheme files that git lists under the folder that --sources names, reads their text, prints the path, the line and the fault of each form that it refuses, and ends with 1 when it printed one and with 2 when it could not run.",
+    owns: ["scripts/lint-scheme.test.ts"],
+    waits: [
+      {
+        on: "the end of git ls-files",
+        bound: "none of time; git answers from the local repository",
+      },
+    ],
+    stays: [],
     from: [],
   },
   {
@@ -731,6 +746,16 @@ export const entries = [
     summary:
       "Gives the schemas that read the numbers of the settings, the entries and the reports of code-checks, each into its kind.",
     owns: ["scripts/schemas-of-numbers.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/scheme-text.ts",
+    layer: "L",
+    summary:
+      "Reads the text of a Scheme file into tokens and forms, and gives the lines where a comment starts and the lines of the faults that the lint of Scheme refuses: a function with more than three parameters in code, or else the one place where a text cannot be read to the end.",
+    owns: ["scripts/scheme-text.test.ts"],
     waits: [],
     stays: [],
     from: [],
