@@ -18,6 +18,7 @@ import {
 import * as z from "zod";
 
 const RULES_OF_THE_PLUGIN = [
+  "no-bare-number",
   "no-comments",
   "no-environment-of-its-own",
   "no-initialized-variable-type",
@@ -25,6 +26,7 @@ const RULES_OF_THE_PLUGIN = [
   "no-literal-union-in-a-parameter",
   "no-pnpm-in-a-test",
   "no-return-type",
+  "no-schema-of-a-bare-number",
   "no-shape-written-twice",
   "no-widened-template",
 ];

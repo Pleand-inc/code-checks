@@ -98,7 +98,6 @@ function rulesUnder(settings: string) {
 const written = z.strictObject({
   $schema: z.string(),
   extends: z.array(z.string()),
-  rules: z.record(z.string(), z.string()),
   overrides: z.array(
     z.strictObject({
       files: z.array(z.string()),
@@ -111,21 +110,18 @@ const asWritten = written.parse(
   JSON.parse(readFileSync(settingsNamed("oxlintrc.own.json"), "utf8")),
 );
 
-test("the own settings of code-checks extend oxlintrc.json alone, and set the two rules of the numbers and no other", () => {
+test("the own settings of code-checks extend oxlintrc.json alone, set no rule for every file, and set the two rules of the numbers alone for some files", () => {
   assert.deepEqual(
     {
+      held: Object.keys(asWritten).toSorted(),
       extended: asWritten.extends,
-      forEveryFile: Object.keys(asWritten.rules).toSorted(),
       forSomeFiles: asWritten.overrides
         .flatMap(({ rules }) => Object.keys(rules))
         .toSorted(),
     },
     {
+      held: ["$schema", "extends", "overrides"],
       extended: ["./oxlintrc.json"],
-      forEveryFile: [
-        "code-checks/no-bare-number",
-        "code-checks/no-schema-of-a-bare-number",
-      ],
       forSomeFiles: [
         "code-checks/no-bare-number",
         "code-checks/no-schema-of-a-bare-number",
@@ -190,20 +186,19 @@ test("no file that git tracks in code-checks holds a line that turns off a rule 
   );
 });
 
-test("the own settings of code-checks add the two rules of the numbers to those of oxlintrc.json, and change no other", () => {
-  const base = rulesUnder(settingsNamed("oxlintrc.json"));
+test("the rules under the own settings of code-checks are those under oxlintrc.json, the two rules of the numbers among them as ones that fail the lint", () => {
   const own = rulesUnder(settingsNamed("oxlintrc.own.json"));
   assert.deepEqual(
     {
-      added: own.filter((rule) => !base.includes(rule)).toSorted(),
-      lost: base.filter((rule) => !own.includes(rule)),
+      own,
+      ofTheNumbers: own.filter((rule) => rule.includes("bare-number")),
     },
     {
-      added: [
+      own: rulesUnder(settingsNamed("oxlintrc.json")),
+      ofTheNumbers: [
         '["code-checks/no-bare-number","deny"]',
         '["code-checks/no-schema-of-a-bare-number","deny"]',
       ],
-      lost: [],
     },
   );
 });
