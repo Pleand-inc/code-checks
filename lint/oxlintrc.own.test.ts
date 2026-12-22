@@ -110,12 +110,22 @@ const asWritten = written.parse(
   JSON.parse(readFileSync(settingsNamed("oxlintrc.own.json"), "utf8")),
 );
 
-test("the own settings of code-checks extend oxlintrc.json alone, and hold nothing else but what they set for some files", () => {
+test("the own settings of code-checks extend oxlintrc.json alone, set no rule for every file, and set the two rules of the numbers alone for some files", () => {
   assert.deepEqual(
-    { extended: asWritten.extends, held: Object.keys(asWritten).toSorted() },
     {
-      extended: ["./oxlintrc.json"],
+      held: Object.keys(asWritten).toSorted(),
+      extended: asWritten.extends,
+      forSomeFiles: asWritten.overrides
+        .flatMap(({ rules }) => Object.keys(rules))
+        .toSorted(),
+    },
+    {
       held: ["$schema", "extends", "overrides"],
+      extended: ["./oxlintrc.json"],
+      forSomeFiles: [
+        "code-checks/no-bare-number",
+        "code-checks/no-schema-of-a-bare-number",
+      ],
     },
   );
 });
