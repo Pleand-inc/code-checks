@@ -4,6 +4,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import {
+  countOfProcesses,
+  entryNumber,
+} from "code-checks/scripts/kinds-of-numbers";
+import {
   entryOfThisProcessWith,
   folderOfATest,
   ledgerWith,
@@ -68,9 +72,9 @@ test("the listing prints each command in the order of the entries, with whether 
   const ledger = ledgerWith(SETTINGS);
   writeFileOfALedger(
     ledger,
-    5,
+    entryNumber.of(5),
     entryOfThisProcessWith({
-      processes: 1,
+      processes: countOfProcesses.of(1),
       folder: "/checkout/of/five",
       command: ["pnpm", "test"],
       asked: AT_18_10,
@@ -78,9 +82,9 @@ test("the listing prints each command in the order of the entries, with whether 
   );
   writeFileOfALedger(
     ledger,
-    4,
+    entryNumber.of(4),
     entryOfThisProcessWith({
-      processes: 2,
+      processes: countOfProcesses.of(2),
       folder: "/checkout/of/four",
       command: ["quint", "verify", "models/worktree.qnt"],
       started: AT_18_10,
@@ -88,9 +92,9 @@ test("the listing prints each command in the order of the entries, with whether 
   );
   writeFileOfALedger(
     ledger,
-    3,
+    entryNumber.of(3),
     entryOfThisProcessWith({
-      processes: 6,
+      processes: countOfProcesses.of(6),
       folder: "/checkout/of/three",
       command: ["node", "scripts/mutate.ts"],
       asked: AT_09_05,
@@ -98,9 +102,9 @@ test("the listing prints each command in the order of the entries, with whether 
   );
   writeFileOfALedger(
     ledger,
-    2,
+    entryNumber.of(2),
     entryOfThisProcessWith({
-      processes: 6,
+      processes: countOfProcesses.of(6),
       folder: "/checkout/of/two",
       command: ["node", "--test"],
       asked: AT_09_05,
@@ -119,7 +123,7 @@ test("the listing prints each command in the order of the entries, with whether 
 
 test("the listing leaves out an entry whose process is gone, names a file that is not an entry, and leaves the ledger as it was", () => {
   const ledger = ledgerWith(SETTINGS);
-  writeFileOfALedger(ledger, 1, {
+  writeFileOfALedger(ledger, entryNumber.of(1), {
     ...entryOfThisProcessWith({ started: AT_18_03 }),
     pid: pidOfAProcessThatEnded(),
   });

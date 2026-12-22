@@ -1,3 +1,10 @@
+import type { NodeId } from "code-checks/scripts/kinds-of-numbers";
+import {
+  idOfANode,
+  placeCountedFromZero,
+} from "code-checks/scripts/schemas-of-numbers";
+import { plain } from "code-checks/values/kind";
+import { line } from "code-checks/values/places";
 import { z } from "zod";
 
 const junctionOpcodes = z.enum(["and", "actionAll", "or", "actionAny"]);
@@ -21,7 +28,7 @@ const REPLACEMENT_OF_JUNCT = {
 const junction = z.object({
   kind: z.literal("app"),
   opcode: junctionOpcodes,
-  args: z.array(z.object({ id: z.number(), opcode: z.string().optional() })),
+  args: z.array(z.object({ id: idOfANode, opcode: z.string().optional() })),
 });
 
 const runDeclaration = z.object({
@@ -30,9 +37,9 @@ const runDeclaration = z.object({
 });
 
 const position = z.object({
-  line: z.number(),
-  col: z.number(),
-  index: z.number(),
+  line: placeCountedFromZero,
+  col: placeCountedFromZero,
+  index: placeCountedFromZero,
 });
 
 const treeOfQuint = z.object({
@@ -43,7 +50,7 @@ const treeOfQuint = z.object({
 
 const sourceMapOfQuint = z.object({
   sourceIndex: z.record(z.string(), z.string()),
-  map: z.record(z.string(), z.tuple([z.number(), position, position])),
+  map: z.record(z.string(), z.tuple([idOfANode, position, position])),
 });
 
 export function parsedModelOf(treeText: string, sourceMapText: string) {
@@ -101,10 +108,12 @@ function junctsOf(node: unknown) {
     .map((junct) => ({ id: junct.id, junction: parsed.data.opcode }));
 }
 
-function positionOf(model: ParsedModel, id: number) {
-  const range = model.positions[String(id)];
+function positionOf(model: ParsedModel, id: NodeId) {
+  const range = model.positions[String(plain(id))];
   if (range === undefined) {
-    throw new Error(`the source map gives no position for the node ${id}`);
+    throw new Error(
+      `the source map gives no position for the node ${plain(id)}`,
+    );
   }
   return range;
 }
@@ -120,17 +129,17 @@ export function placesOf(model: ParsedModel) {
       return {
         start: start.index,
         end: end.index,
-        line: start.line + 1,
+        line: line.of(plain(start.line) + 1),
         junction: junct.junction,
       };
     })
-    .toSorted((first, second) => first.start - second.start);
+    .toSorted((first, second) => plain(first.start) - plain(second.start));
 }
 
 export type Place = ReturnType<typeof placesOf>[number];
 
 export function replacedTextOf(text: string, place: Place) {
-  return text.slice(place.start, place.end + 1);
+  return text.slice(plain(place.start), plain(place.end) + 1);
 }
 
 export function replacementOf(text: string, place: Place) {
@@ -139,9 +148,9 @@ export function replacementOf(text: string, place: Place) {
 
 export function mutantOf(text: string, place: Place) {
   return (
-    text.slice(0, place.start) +
+    text.slice(0, plain(place.start)) +
     replacementOf(text, place) +
-    text.slice(place.end + 1)
+    text.slice(plain(place.end) + 1)
   );
 }
 

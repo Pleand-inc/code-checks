@@ -98,12 +98,12 @@ function updateTheSubmodulesOf(checkout: string) {
   );
 }
 
-function repositoryWithSubmodulesBelow(folder: string, levels: number) {
+function repositoryWithSubmodulesBelow(folder: string, below: string[]) {
   mkdirSync(folder, { recursive: true });
   buildWithGit(folder, "init", "--quiet");
-  if (levels > 0) {
-    const source = join(workspace, "sources", `with-${levels - 1}-below`);
-    repositoryWithSubmodulesBelow(source, levels - 1);
+  if (below.length > 0) {
+    const source = join(workspace, "sources", `with-${below.length - 1}-below`);
+    repositoryWithSubmodulesBelow(source, below.slice(1));
     buildWithGit(folder, "submodule", "--quiet", "add", source, "submodule");
   }
   buildWithGit(
@@ -126,10 +126,7 @@ function bySubmodule<Result>(resultIn: (submodule: string) => Result) {
 }
 
 mkdirSync(hooks);
-repositoryWithSubmodulesBelow(
-  mainCheckout,
-  SUBMODULES_WITHIN_A_CHECKOUT.length,
-);
+repositoryWithSubmodulesBelow(mainCheckout, SUBMODULES_WITHIN_A_CHECKOUT);
 updateTheSubmodulesOf(mainCheckout);
 buildWithGit(
   mainCheckout,

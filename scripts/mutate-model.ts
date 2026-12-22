@@ -13,6 +13,7 @@ import {
   replacedTextOf,
   replacementOf,
 } from "code-checks/scripts/model-mutants";
+import { plain } from "code-checks/values/kind";
 
 const quint = fileURLToPath(
   new URL("../node_modules/.bin/quint", import.meta.url),
@@ -91,7 +92,7 @@ function reportMutantsOf(file: string, folder: string) {
       const replaced = oneLineOf(replacedTextOf(text, place));
       const replacement = oneLineOf(replacementOf(text, place));
       console.log(
-        `survived ${file}:${place.line} ${replaced} -> ${replacement}`,
+        `survived ${file}:${plain(place.line)} ${replaced} -> ${replacement}`,
       );
     }
   }

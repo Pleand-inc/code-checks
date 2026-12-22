@@ -2,6 +2,8 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { numberOfALine } from "code-checks/scripts/schemas-of-numbers";
+import { plain } from "code-checks/values/kind";
 import * as z from "zod";
 
 const repository = process.cwd();
@@ -12,7 +14,7 @@ const reportOfTheLint = z.object({
     z.object({
       message: z.string(),
       code: z.string().optional(),
-      labels: z.array(z.object({ span: z.object({ line: z.number() }) })),
+      labels: z.array(z.object({ span: z.object({ line: numberOfALine }) })),
     }),
   ),
 });
@@ -44,5 +46,5 @@ export function reportsOfTheLint(target: string, settings: string) {
     .flatMap(({ code, labels }) =>
       labels.slice(0, 1).map(({ span }) => ({ code, line: span.line })),
     )
-    .toSorted((left, right) => left.line - right.line);
+    .toSorted((left, right) => plain(left.line) - plain(right.line));
 }

@@ -17,10 +17,12 @@ import {
   writtenBeforeTheEnd,
 } from "code-checks/scripts/process-of-a-test";
 import { writeFilesIn } from "code-checks/scripts/repository-of-a-test";
+import { plain } from "code-checks/values/kind";
+import { type Milliseconds, milliseconds } from "code-checks/values/time";
 
-const AT_ONCE = 100;
-const ONE_SECOND = 1000;
-const LONGEST_WAIT = 10_000;
+const AT_ONCE = milliseconds.of(100);
+const ONE_SECOND = milliseconds.of(1000);
+const LONGEST_WAIT = milliseconds.of(10_000);
 
 const workspace = mkdtempSync(join(tmpdir(), "code-checks-process-of-a-test-"));
 
@@ -48,16 +50,16 @@ function endOf(started: ReturnType<typeof spawn>) {
 }
 
 async function settledWithin<Value>(
-  milliseconds: number,
+  length: Milliseconds,
   promise: Promise<Value>,
 ) {
   const stopTheTimer = new AbortController();
   try {
     return await Promise.race([
       promise,
-      wait(milliseconds, undefined, { signal: stopTheTimer.signal }).then(
+      wait(plain(length), undefined, { signal: stopTheTimer.signal }).then(
         () => {
-          throw new Error(`it did not settle within ${milliseconds} ms`);
+          throw new Error(`it did not settle within ${plain(length)} ms`);
         },
       ),
     ]);
@@ -165,7 +167,7 @@ test("a wait that gave a line raises nothing when the output ends after it", asy
     "ready",
   );
   await endOf(started);
-  await wait(AT_ONCE);
+  await wait(plain(AT_ONCE));
 });
 
 function listenersOf(stream: Readable) {
@@ -261,7 +263,7 @@ test("the wait for a file that a process writes and then waits tells it was writ
   assert.deepEqual(
     {
       written,
-      toldWithinASecond: toldAfterTheWriting < ONE_SECOND,
+      toldWithinASecond: toldAfterTheWriting < plain(ONE_SECOND),
       running: started.exitCode === null,
     },
     { written: true, toldWithinASecond: true, running: true },
@@ -352,7 +354,10 @@ for (const { told, codeOf } of ANSWERS_OF_A_WAIT_FOR_A_FILE) {
 test("a stand-in that runs the code text and gets nothing ends with 0 after five seconds and before fifteen", async () => {
   const begun = Date.now();
   const started = startNode(WAITS_AND_ENDS_BY_ITSELF);
-  const status = await settledWithin(15_000, statusAtTheEndOf(started));
+  const status = await settledWithin(
+    milliseconds.of(15_000),
+    statusAtTheEndOf(started),
+  );
   assert.deepEqual(
     { status, afterFiveSeconds: Date.now() - begun >= 5000 },
     { status: 0, afterFiveSeconds: true },

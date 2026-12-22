@@ -5,6 +5,7 @@ import {
   commentLinesOfRust,
   refusedFormsOfRust,
 } from "code-checks/scripts/rust-text";
+import { plain } from "code-checks/values/kind";
 
 function text(...lines: string[]) {
   return lines.join("\n");
@@ -12,7 +13,7 @@ function text(...lines: string[]) {
 
 function formsOf(...lines: string[]) {
   return refusedFormsOfRust(text(...lines)).map(
-    ({ line, form }) => `${line} ${form}`,
+    ({ line, form }) => `${plain(line)} ${form}`,
   );
 }
 

@@ -9,15 +9,18 @@ import {
   gitOfATestIn,
   repositoryOfGitWith,
 } from "code-checks/scripts/repository-of-a-test";
+import { plain } from "code-checks/values/kind";
+import { type Line, line } from "code-checks/values/places";
 
 const LINES = Array.from({ length: 20 }, (_, index) => `line ${index + 1}`);
 
-function textWith(changes: Record<number, string>) {
-  return `${LINES.map((line, index) => changes[index + 1] ?? line).join("\n")}\n`;
+function textWith(changes: Record<string, string>) {
+  return `${LINES.map((text, index) => changes[index + 1] ?? text).join("\n")}\n`;
 }
 
-function textWithLinesAfter(line: number, added: string[]) {
-  return `${[...LINES.slice(0, line), ...added, ...LINES.slice(line)].join("\n")}\n`;
+function textWithLinesAfter(last: Line, added: string[]) {
+  const before = plain(last);
+  return `${[...LINES.slice(0, before), ...added, ...LINES.slice(before)].join("\n")}\n`;
 }
 
 function commitIn(root: string, message: string) {
@@ -28,7 +31,7 @@ test("a file named without a range gives one range for each run of lines that th
   const root = branchOfGitWith({ "scripts/a.ts": textWith({}) });
   writeFileSync(
     join(root, "scripts/a.ts"),
-    textWithLinesAfter(9, ["new 1", "new 2", "new 3"])
+    textWithLinesAfter(line.of(9), ["new 1", "new 2", "new 3"])
       .replace("line 3\nline 4\n", "changed 3\nchanged 4\n")
       .replace("line 12\n", "changed 12\n"),
   );
@@ -83,7 +86,7 @@ test("a file named with a range, a file that the branch did not change or only t
   gitOfATestIn(root, ["rm", "-q", "scripts/e.ts"]);
   writeFileSync(
     join(root, "scripts/c.ts"),
-    `${LINES.filter((line) => line !== "line 5").join("\n")}\n`,
+    `${LINES.filter((text) => text !== "line 5").join("\n")}\n`,
   );
   writeFileSync(join(root, "scripts/d.ts"), "new\n");
   assert.deepEqual(

@@ -4,12 +4,19 @@ import { dirname, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
 import {
+  type CountOfProcesses,
+  countOfProcesses,
+  entryNumber,
+} from "code-checks/scripts/kinds-of-numbers";
+import {
   entryOfThisProcessWith,
   ledgerWith,
   programOfTheLock,
   SETTINGS_THAT_THE_MACHINE_DOES_NOT_REACH,
   writeFileOfALedger,
 } from "code-checks/scripts/ledger-of-a-test";
+import { plain } from "code-checks/values/kind";
+import type { ProcessId } from "code-checks/values/processes";
 
 const script = join(import.meta.dirname, "when-the-machine-has-room.ts");
 const listing = join(import.meta.dirname, "list-the-room.ts");
@@ -36,17 +43,20 @@ export function ledgerWithRoom() {
   return ledgerWith(SETTINGS_THAT_THE_MACHINE_DOES_NOT_REACH);
 }
 
-export function holdWithARunningCommand(ledger: string, processes: number) {
+export function holdWithARunningCommand(
+  ledger: string,
+  processes: CountOfProcesses,
+) {
   writeFileOfALedger(
     ledger,
-    1,
+    entryNumber.of(1),
     entryOfThisProcessWith({ processes, started: AT_18_03 }),
   );
   return ledger;
 }
 
 export function ledgerHeldByARunningCommand() {
-  return holdWithARunningCommand(ledgerWithRoom(), 800);
+  return holdWithARunningCommand(ledgerWithRoom(), countOfProcesses.of(800));
 }
 
 export function environmentOf(ledger: string, more: NodeJS.ProcessEnv = {}) {
@@ -163,9 +173,9 @@ export function untilItPrints(run: StartedRun) {
   return until(() => run.printed.stdout.includes("\n"));
 }
 
-export function isRunning(pid: number) {
+export function isRunning(pid: ProcessId) {
   try {
-    process.kill(pid, 0);
+    process.kill(plain(pid), 0);
     return true;
   } catch {
     return false;

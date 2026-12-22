@@ -8,14 +8,20 @@ import {
   placesOf,
   replacedTextOf,
 } from "code-checks/scripts/model-mutants";
+import type { Place as PlaceOfAJunct } from "code-checks/scripts/model-mutants";
+import { line, place } from "code-checks/values/places";
 
-type Range = [start: number, end: number, line: number];
+type StartEndAndLineById = Record<string, unknown[]>;
 
-function modelOf(modules: unknown[], rangeById: Record<number, Range>) {
+function modelOf(modules: unknown[], rangeById: StartEndAndLineById) {
   const map = Object.fromEntries(
-    Object.entries(rangeById).map(([id, [start, end, line]]) => [
+    Object.entries(rangeById).map(([id, [start, end, onLine]]) => [
       id,
-      [0, { line, col: 0, index: start }, { line, col: 0, index: end }],
+      [
+        0,
+        { line: onLine, col: 0, index: start },
+        { line: onLine, col: 0, index: end },
+      ],
     ]),
   );
   return parsedModelOf(
@@ -36,10 +42,10 @@ function definitionOf(qualifier: string, expr: unknown) {
   return { kind: "def", qualifier, name: "defined", expr };
 }
 
-function junctionsOf(expr: unknown, rangeById: Record<number, Range>) {
+function junctionsOf(expr: unknown, rangeById: StartEndAndLineById) {
   return placesOf(
     modelOf([moduleOf([definitionOf("action", expr)])], rangeById),
-  ).map((place) => place.junction);
+  ).map(({ junction }) => junction);
 }
 
 const JUNCTIONS = ["and", "actionAll", "or", "actionAny"] as const;
@@ -80,7 +86,7 @@ test("takes a conjunction inside a conjunction, and a disjunction inside a disju
     2: [2, 2, 0],
     3: [4, 4, 0],
     4: [0, 2, 0],
-  } satisfies Record<number, Range>;
+  };
 
   assert.deepEqual(
     [
@@ -143,20 +149,41 @@ test("fails on a tree without modules", () => {
   );
 });
 
+for (const [what, start] of [
+  ["under 0", -1],
+  ["with a fraction", 0.5],
+] as const) {
+  test(`fails on a source map with a position ${what}`, () => {
+    assert.throws(
+      () =>
+        modelOf([moduleOf([definitionOf("action", {})])], { 1: [start, 4, 0] }),
+      { name: "ZodError" },
+    );
+  });
+}
+
 test("replaces the text of a place up to and with its last character", () => {
-  const place = { start: 0, end: 4, line: 1, junction: "and" } as const;
+  const conjunct = {
+    start: place.of(0),
+    end: place.of(4),
+    line: line.of(1),
+    junction: "and",
+  } satisfies PlaceOfAJunct;
 
   assert.deepEqual(
-    [replacedTextOf("x < 2 and y", place), mutantOf("x < 2 and y", place)],
+    [
+      replacedTextOf("x < 2 and y", conjunct),
+      mutantOf("x < 2 and y", conjunct),
+    ],
     ["x < 2", "true and y"],
   );
 });
 
 test("writes true for a conjunct, false for a disjunct of a state, and a branch that is never taken for a disjunct of an action", () => {
+  const ofB = { start: place.of(3), end: place.of(3), line: line.of(1) };
+
   assert.deepEqual(
-    JUNCTIONS.map((junction) =>
-      mutantOf("a, b, c", { start: 3, end: 3, line: 1, junction }),
-    ),
+    JUNCTIONS.map((junction) => mutantOf("a, b, c", { ...ofB, junction })),
     ["a, true, c", "a, true, c", "a, false, c", "a, all { false, b }, c"],
   );
 });

@@ -9,6 +9,7 @@ import {
   literalOf,
 } from "code-checks/scripts/terraform-reading";
 import type { Body, Token } from "code-checks/scripts/terraform-reading";
+import { plain } from "code-checks/values/kind";
 
 function text(...lines: string[]) {
   return lines.join("\n");
@@ -18,22 +19,21 @@ function textsOf(value: Token[]) {
   return value.map((token) => token.text);
 }
 
-function writeTheShapeOf(body: Body, depth: number, lines: string[]) {
-  const indent = "  ".repeat(depth);
+function writeTheShapeOf(body: Body, indent: string, lines: string[]) {
   for (const { name, line, value } of body.arguments) {
-    lines.push(`${indent}${line} ${name} = ${textsOf(value).join(" ")}`);
+    lines.push(`${indent}${plain(line)} ${name} = ${textsOf(value).join(" ")}`);
   }
   for (const block of body.blocks) {
     lines.push(
-      `${indent}${block.line} ${[block.type, ...block.labels].join(" ")}`,
+      `${indent}${plain(block.line)} ${[block.type, ...block.labels].join(" ")}`,
     );
-    writeTheShapeOf(block, depth + 1, lines);
+    writeTheShapeOf(block, `${indent}  `, lines);
   }
 }
 
 function shapeOf(body: Body) {
   const lines = new Array<string>();
-  writeTheShapeOf(body, 0, lines);
+  writeTheShapeOf(body, "", lines);
   return lines;
 }
 
@@ -314,7 +314,8 @@ test("the entries of an object: each key with = or : and its value up to a comma
         ),
       ),
     ).map(
-      ({ name, line, value }) => `${line} ${name} ${textsOf(value).join(" ")}`,
+      ({ name, line, value }) =>
+        `${plain(line)} ${name} ${textsOf(value).join(" ")}`,
     ),
     ['1 source "x"', '1 version "~> 1.0"', "2 b [ 1 , 2 ]", "4 c d"],
   );

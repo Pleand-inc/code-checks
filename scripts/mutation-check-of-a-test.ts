@@ -9,6 +9,7 @@ import {
 import { basename, delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { column } from "code-checks/scripts/kinds-of-numbers";
 import {
   FOLDER_OF_THE_RECORDS,
   recordOfARun,
@@ -20,6 +21,7 @@ import {
   gitOfATestIn,
   writeFilesIn,
 } from "code-checks/scripts/repository-of-a-test";
+import { line } from "code-checks/values/places";
 import * as z from "zod";
 
 const mutate = fileURLToPath(new URL("mutate.ts", import.meta.url));
@@ -210,14 +212,21 @@ export function committedIn(root: string, files: Record<string, string>) {
   gitOfATestIn(root, ["commit", "-q", "-m", "a change"]);
 }
 
+function positionAfter(before: string) {
+  const lines = before.split("\n");
+  return {
+    line: line.of(lines.length),
+    column: column.of((lines.at(-1) ?? "").length + 1),
+  };
+}
+
 export function placeIn(source: string, code: string) {
   const start = source.indexOf(code);
   if (start === -1) {
     throw new Error(`${JSON.stringify(code)} is not in the source`);
   }
-  const positionAt = (offset: number) => {
-    const before = source.slice(0, offset).split("\n");
-    return { line: before.length, column: (before.at(-1) ?? "").length + 1 };
+  return {
+    start: positionAfter(source.slice(0, start)),
+    end: positionAfter(source.slice(0, start + code.length)),
   };
-  return { start: positionAt(start), end: positionAt(start + code.length) };
 }

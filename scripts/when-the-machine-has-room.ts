@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { mkdirSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 
+import type { Cores, EntryNumber } from "code-checks/scripts/kinds-of-numbers";
 import { askIn, leaveIn, lookIn } from "code-checks/scripts/room-ledger";
 import { addLineIn } from "code-checks/scripts/room-lines";
 import { stopWaitingForTheLock } from "code-checks/scripts/room-lock";
@@ -27,6 +28,14 @@ import {
   processesIn,
 } from "code-checks/scripts/room-standing";
 import type { Machine } from "code-checks/scripts/room-standing";
+import { plain } from "code-checks/values/kind";
+import { processId } from "code-checks/values/processes";
+import {
+  millisecondsOfMinutes,
+  millisecondsOfSeconds,
+  type Seconds,
+  seconds,
+} from "code-checks/values/time";
 
 const SIGNALS_PASSED_ON = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
@@ -34,7 +43,6 @@ const STATUS_WITHOUT_ROOM = 75;
 const STATUS_WITHOUT_A_STATUS_OF_THE_COMMAND = 1;
 
 const MILLISECONDS_IN_A_SECOND = 1000;
-const MILLISECONDS_IN_A_MINUTE = 60_000;
 
 const USAGE =
   "usage: node scripts/when-the-machine-has-room.ts <count of processes> -- <command> [words]";
@@ -69,7 +77,10 @@ async function statusOf(asking: Asking) {
   try {
     runningCommand = spawn(asking.command, asking.words, {
       stdio: "inherit",
-      env: { ...process.env, MACHINE_ROOM_HELD: String(asking.processes) },
+      env: {
+        ...process.env,
+        MACHINE_ROOM_HELD: String(plain(asking.processes)),
+      },
     });
     await once(runningCommand, "exit");
     const status = runningCommand.exitCode;
@@ -84,13 +95,13 @@ async function statusOf(asking: Asking) {
   }
 }
 
-function pauseFor(seconds: number) {
-  return wait(seconds * MILLISECONDS_IN_A_SECOND, undefined, {
+function pauseFor(length: Seconds) {
+  return wait(plain(millisecondsOfSeconds(length)), undefined, {
     signal: interruption.signal,
   }).catch(() => undefined);
 }
 
-function machineOf(settings: Settings, busyCores: number) {
+function machineOf(settings: Settings, busyCores: Cores) {
   return {
     limit: settings.limit,
     memoryFloor: settings.memoryFloor,
@@ -106,11 +117,11 @@ async function statusAfterTheWaitFor(
   const settings = settingsIn(ledger);
   if (asking.processes > settings.limit) {
     throw new Error(
-      `${processesIn(asking.processes)} asked for, over the limit of ${settings.limit} of this machine`,
+      `${processesIn(asking.processes)} asked for, over the limit of ${plain(settings.limit)} of this machine`,
     );
   }
-  const end = Date.now() + minutesOfAWait * MILLISECONDS_IN_A_MINUTE;
-  async function lastStandingOf(number: number) {
+  const end = Date.now() + plain(millisecondsOfMinutes(minutesOfAWait));
+  async function lastStandingOf(number: EntryNumber) {
     let earlier = timesOfTheCores();
     let saidThatItWaits = false;
     await pauseFor(secondsOfAFirstMeasure(settings.secondsBetweenLooks));
@@ -123,7 +134,8 @@ async function statusAfterTheWaitFor(
         machineOf(settings, busyCoresBetween(earlier, later)),
       );
       earlier = later;
-      if (hasRoom(standing) || Date.now() >= end) {
+      const left = end - Date.now();
+      if (hasRoom(standing) || left <= 0) {
         return standing;
       }
       if (!saidThatItWaits) {
@@ -131,9 +143,11 @@ async function statusAfterTheWaitFor(
         saidThatItWaits = true;
       }
       await pauseFor(
-        Math.min(
-          settings.secondsBetweenLooks,
-          (end - Date.now()) / MILLISECONDS_IN_A_SECOND,
+        seconds.of(
+          Math.min(
+            plain(settings.secondsBetweenLooks),
+            left / MILLISECONDS_IN_A_SECOND,
+          ),
         ),
       );
     }
@@ -142,7 +156,7 @@ async function statusAfterTheWaitFor(
   const asked = new Date().toISOString();
   const number = await askIn(ledger, {
     version: 1,
-    pid: process.pid,
+    pid: processId.of(process.pid),
     processStarted: startOfThisProcess(),
     processes: asking.processes,
     folder: process.cwd(),
@@ -185,7 +199,7 @@ function statusOfTheRun() {
   }
   if (asking.processes > variables.held) {
     throw new Error(
-      `${processesIn(asking.processes)} asked for, inside a command that holds ${variables.held}`,
+      `${processesIn(asking.processes)} asked for, inside a command that holds ${plain(variables.held)}`,
     );
   }
   return statusOf(asking);

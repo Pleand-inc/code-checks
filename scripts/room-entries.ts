@@ -7,6 +7,15 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import {
+  type EntryNumber,
+  entryNumber,
+} from "code-checks/scripts/kinds-of-numbers";
+import {
+  countOfProcessesFromOne,
+  numberOfAProcess,
+} from "code-checks/scripts/schemas-of-numbers";
+import { plain } from "code-checks/values/kind";
 import * as z from "zod";
 
 const NAME_OF_AN_ENTRY = /^[1-9]\d*$/;
@@ -15,9 +24,9 @@ const timeInIso8601 = z.iso.datetime({ offset: true });
 
 const entryOfALedger = z.object({
   version: z.literal(1),
-  pid: z.int().positive(),
+  pid: numberOfAProcess,
   processStarted: z.string(),
-  processes: z.int().positive(),
+  processes: countOfProcessesFromOne,
   folder: z.string(),
   command: z.array(z.string()),
   asked: timeInIso8601,
@@ -27,7 +36,7 @@ const entryOfALedger = z.object({
 export type Entry = z.infer<typeof entryOfALedger>;
 
 export interface NumberedEntry {
-  number: number;
+  number: EntryNumber;
   entry: Entry;
 }
 
@@ -41,8 +50,12 @@ export function namesIn(folder: string) {
 
 const errorOfAFileThatIsGone = z.object({ code: z.literal("ENOENT") });
 
-function fileIn(ledger: string, number: number) {
-  const file = join(ledger, String(number));
+function pathIn(ledger: string, number: EntryNumber) {
+  return join(ledger, String(plain(number)));
+}
+
+function fileIn(ledger: string, number: EntryNumber) {
+  const file = pathIn(ledger, number);
   try {
     const text = readFileSync(file, "utf8");
     return [
@@ -61,7 +74,7 @@ export function filesIn(ledger: string) {
     .filter((name) => NAME_OF_AN_ENTRY.test(name))
     .map(Number)
     .toSorted((first, second) => first - second)
-    .flatMap((number) => fileIn(ledger, number));
+    .flatMap((number) => fileIn(ledger, entryNumber.of(number)));
 }
 
 export type FileOfALedger = ReturnType<typeof filesIn>[number];
@@ -76,12 +89,14 @@ export function entriesOf(files: FileOfALedger[]) {
 }
 
 export function numberOver(files: FileOfALedger[]) {
-  return Math.max(0, ...files.map((file) => file.number)) + 1;
+  return entryNumber.of(
+    Math.max(0, ...files.map((file) => plain(file.number))) + 1,
+  );
 }
 
 export function writeEntryIn(ledger: string, numbered: NumberedEntry) {
   const { entry } = numbered;
-  const written = join(ledger, `entry-of-${entry.pid}.tmp`);
+  const written = join(ledger, `entry-of-${plain(entry.pid)}.tmp`);
   writeFileSync(
     written,
     `${JSON.stringify(
@@ -100,13 +115,13 @@ export function writeEntryIn(ledger: string, numbered: NumberedEntry) {
     )}\n`,
   );
   try {
-    renameSync(written, join(ledger, String(numbered.number)));
+    renameSync(written, pathIn(ledger, numbered.number));
   } catch (error) {
     rmSync(written);
     throw error;
   }
 }
 
-export function removeEntryIn(ledger: string, number: number) {
-  rmSync(join(ledger, String(number)), { force: true });
+export function removeEntryIn(ledger: string, number: EntryNumber) {
+  rmSync(pathIn(ledger, number), { force: true });
 }

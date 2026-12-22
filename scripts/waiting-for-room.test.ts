@@ -12,6 +12,10 @@ import { afterEach, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 
 import {
+  countOfProcesses,
+  entryNumber,
+} from "code-checks/scripts/kinds-of-numbers";
+import {
   entryOfThisProcessWith,
   entryWrittenIn,
   folderOfATest,
@@ -44,6 +48,7 @@ import {
   WRITES_THE_FILE_OF_ITS_WORD,
 } from "code-checks/scripts/room-script-of-a-test";
 import type { StartedRun } from "code-checks/scripts/room-script-of-a-test";
+import { type Seconds, seconds } from "code-checks/values/time";
 
 const TIME_IN_ISO_8601 = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 
@@ -121,7 +126,7 @@ test("a wait ends when its minutes have passed, not at the look after them, and 
       ...SETTINGS_THAT_THE_MACHINE_DOES_NOT_REACH,
       secondsBetweenLooks: 30,
     }),
-    800,
+    countOfProcesses.of(800),
   );
   const start = Date.now();
   const run = runThrough(
@@ -137,7 +142,7 @@ test("a wait ends when its minutes have passed, not at the look after them, and 
   );
 });
 
-async function millisecondsOfARunWith(secondsBetweenLooks: number) {
+async function millisecondsOfARunWith(secondsBetweenLooks: Seconds) {
   const ledger = ledgerWith({
     ...SETTINGS_THAT_THE_MACHINE_DOES_NOT_REACH,
     secondsBetweenLooks,
@@ -151,8 +156,8 @@ async function millisecondsOfARunWith(secondsBetweenLooks: number) {
 
 test("the first measure lasts the time between two looks when that is under a second", async () => {
   const [withShortLooks, withLooksOfASecond] = await Promise.all([
-    millisecondsOfARunWith(0.05),
-    millisecondsOfARunWith(1),
+    millisecondsOfARunWith(seconds.of(0.05)),
+    millisecondsOfARunWith(seconds.of(1)),
   ]);
   assert.ok(
     withLooksOfASecond - withShortLooks > 500,
@@ -167,7 +172,7 @@ test("a command that waits looks again after the seconds of the settings", async
       ...SETTINGS_THAT_THE_MACHINE_DOES_NOT_REACH,
       secondsBetweenLooks: 0.4,
     }),
-    800,
+    countOfProcesses.of(800),
   );
   const readsTheMemory = programNamed(
     "sysctl",
@@ -368,7 +373,10 @@ test("the place of a script that is ended with SIGKILL while it waits goes to th
 });
 
 test("a small command that fits does not start while a larger one that asked before it waits, and starts after it", async () => {
-  const ledger = holdWithARunningCommand(ledgerWithRoom(), 600);
+  const ledger = holdWithARunningCommand(
+    ledgerWithRoom(),
+    countOfProcesses.of(600),
+  );
   const large = startThrough(
     ["800", "--", ...shell(PRINTS_ITS_PID_AND_WAITS)],
     {
@@ -515,7 +523,7 @@ test("the entry of a command holds every key but the time of start while it wait
     env: environmentOf(ledger),
     cwd: folder,
   });
-  const entry = () => entryWrittenIn(ledger, 2);
+  const entry = () => entryWrittenIn(ledger, entryNumber.of(2));
   await untilItWaits(run);
   const { asked, processStarted, ...whileItWaits } = entry();
   letGoOfTheRunningCommand(ledger);
@@ -554,7 +562,7 @@ test("an entry that the script did not write, of a process that runs, holds a co
   writeFileSync(
     join(ledger, "5"),
     JSON.stringify({
-      ...entryOfThisProcessWith({ processes: 800 }),
+      ...entryOfThisProcessWith({ processes: countOfProcesses.of(800) }),
       started: "2026-12-08T18:03:00+09:00",
       writtenBy: "a program of another repository",
     }),

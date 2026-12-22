@@ -14,8 +14,11 @@ import {
   startOfThisProcess,
   startsOf,
 } from "code-checks/scripts/room-processes";
+import { processId } from "code-checks/values/processes";
 
 const START_AS_PS_PRINTS_IT = /^\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \d{4}$/;
+
+const THIS_PROCESS = processId.of(process.pid);
 
 const MILLISECONDS_THAT_PS_MAY_DIFFER_BY = 2000;
 
@@ -27,11 +30,11 @@ test("no process is listed for no number, without ps", () => {
 
 test("the start of a process that runs is given as ps prints it, and a process that ended has none", () => {
   const ended = pidOfAProcessThatEnded();
-  const starts = startsOf([ended, process.pid]);
+  const starts = startsOf([ended, THIS_PROCESS]);
   assert.deepEqual(
     {
       listed: [...starts.keys()],
-      ofThisProcess: START_AS_PS_PRINTS_IT.test(starts.get(process.pid) ?? ""),
+      ofThisProcess: START_AS_PS_PRINTS_IT.test(starts.get(THIS_PROCESS) ?? ""),
     },
     { listed: [process.pid], ofThisProcess: true },
   );
@@ -56,12 +59,15 @@ test("the start is written as ps writes it in the C locale, whatever the languag
 });
 
 test("the start of this process is the one that the list of processes gives", () => {
-  assert.equal(startOfThisProcess(), startsOf([process.pid]).get(process.pid));
+  assert.equal(
+    startOfThisProcess(),
+    startsOf([THIS_PROCESS]).get(THIS_PROCESS),
+  );
 });
 
 test("a list that ps cannot give is an error that names ps, not a list without processes", () => {
   withVariables({ PATH: folderOfATest("path") }, () => {
-    assert.throws(() => startsOf([process.pid]), {
+    assert.throws(() => startsOf([THIS_PROCESS]), {
       message: /^ps: it did not list the processes, .*ENOENT/,
     });
   });
@@ -69,7 +75,7 @@ test("a list that ps cannot give is an error that names ps, not a list without p
 
 test("a ps that ends with a status over 1 is an error that names ps", () => {
   withVariables({ PATH: dirname(programNamed("ps", "exit 2")) }, () => {
-    assert.throws(() => startsOf([process.pid]), {
+    assert.throws(() => startsOf([THIS_PROCESS]), {
       message: "ps: it did not list the processes",
     });
   });
@@ -105,5 +111,6 @@ test("the process of an entry is gone when its number is listed with another sta
 });
 
 test("the process of an entry is gone when its number is not listed", () => {
-  assert.equal(runs({ ...ENTRY, pid: ENTRY.pid + 1 }, STARTS), false);
+  const pid = processId.of(process.pid + 1);
+  assert.equal(runs({ ...ENTRY, pid }, STARTS), false);
 });
