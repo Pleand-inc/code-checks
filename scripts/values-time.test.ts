@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
+import { WAITS_AND_ENDS_BY_ITSELF } from "code-checks/scripts/process-of-a-test";
 import { plain } from "code-checks/values/kind";
 import {
   milliseconds,
@@ -10,8 +11,6 @@ import {
   minutes,
   seconds,
 } from "code-checks/values/time";
-
-const ENDS_AFTER_A_MINUTE = "setTimeout(() => process.exit(0), 60_000);";
 
 test("a length in milliseconds is made from 0 and 1500, and one in seconds and in minutes from 0 and a fraction", () => {
   assert.deepEqual(
@@ -64,8 +63,10 @@ test("a length between two milliseconds is given as the nearest whole one", () =
 test("a program that waits for longer than a length in milliseconds given to spawnSync is ended by a signal", () => {
   const { signal, status } = spawnSync(
     process.execPath,
-    ["-e", ENDS_AFTER_A_MINUTE],
-    { timeout: plain(millisecondsOfSeconds(seconds.of(0.2))) },
+    ["-e", WAITS_AND_ENDS_BY_ITSELF],
+    {
+      timeout: plain(millisecondsOfSeconds(seconds.of(0.2))),
+    },
   );
   assert.deepEqual({ signal, status }, { signal: "SIGTERM", status: null });
 });
