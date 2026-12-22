@@ -12,9 +12,9 @@ import {
 
 const bare = "code-checks(no-bare-number)";
 const schema = "code-checks(no-schema-of-a-bare-number)";
-const rulesOfTheNumbers = {
-  "code-checks/no-bare-number": "error",
-  "code-checks/no-schema-of-a-bare-number": "error",
+const rulesOfTheNumbersOff = {
+  "code-checks/no-bare-number": "off",
+  "code-checks/no-schema-of-a-bare-number": "off",
 };
 
 const settingsOfCodeChecks = fileURLToPath(
@@ -25,18 +25,21 @@ const sampleFolder = mkdtempSync(join(tmpdir(), "code-checks-numbers-"));
 
 after(() => rmSync(sampleFolder, { recursive: true }));
 
-const settingsWithTheRules = join(sampleFolder, "with-the-rules.json");
+const settingsWithoutTheRules = join(sampleFolder, "without-the-rules.json");
 writeFileSync(
-  settingsWithTheRules,
-  JSON.stringify({ extends: [settingsOfCodeChecks], rules: rulesOfTheNumbers }),
-);
-
-const settingsForOneFolder = join(sampleFolder, "for-one-folder.json");
-writeFileSync(
-  settingsForOneFolder,
+  settingsWithoutTheRules,
   JSON.stringify({
     extends: [settingsOfCodeChecks],
-    overrides: [{ files: ["**/views/**"], rules: rulesOfTheNumbers }],
+    rules: rulesOfTheNumbersOff,
+  }),
+);
+
+const settingsThatLeaveOutOneFolder = join(sampleFolder, "without-views.json");
+writeFileSync(
+  settingsThatLeaveOutOneFolder,
+  JSON.stringify({
+    extends: [settingsOfCodeChecks],
+    overrides: [{ files: ["**/views/**"], rules: rulesOfTheNumbersOff }],
   }),
 );
 
@@ -75,7 +78,7 @@ test("the type number of a parameter, of a returned value, of a variable, of an 
     "export type Mapped = { [Place in number]: string };",
   ];
   assert.deepEqual(
-    reportsOfTheNumbers(written("bare.ts", lines), settingsWithTheRules),
+    reportsOfTheNumbers(written("bare.ts", lines), settingsOfCodeChecks),
     linesOf(bare, lines),
   );
 });
@@ -83,7 +86,7 @@ test("the type number of a parameter, of a returned value, of a variable, of an 
 test("the type number whose own member a type picks is reported", () => {
   const lines = ['export type Fixed = number["toFixed"];'];
   assert.deepEqual(
-    reportsOfTheNumbers(written("member.ts", lines), settingsWithTheRules),
+    reportsOfTheNumbers(written("member.ts", lines), settingsOfCodeChecks),
     linesOf(bare, lines),
   );
 });
@@ -97,7 +100,7 @@ test("a call of a private member that is named number is not reported", () => {
         "  static read(z: Schemas) { return z.#number(); }",
         "}",
       ]),
-      settingsWithTheRules,
+      settingsOfCodeChecks,
     ),
     [],
   );
@@ -115,7 +118,7 @@ test("number as the index that picks the items of a type, in a template literal 
         "export const said = [number, 'number'];",
         "export function large(given: bigint) { return given; }",
       ]),
-      settingsWithTheRules,
+      settingsOfCodeChecks,
     ),
     [],
   );
@@ -133,7 +136,7 @@ test("a call of each of the eight schemas of zod for a number is reported at its
     "export const eighth = z.coerce.number();",
   ];
   assert.deepEqual(
-    reportsOfTheNumbers(written("schemas.ts", lines), settingsWithTheRules),
+    reportsOfTheNumbers(written("schemas.ts", lines), settingsOfCodeChecks),
     linesOf(schema, lines),
   );
 });
@@ -151,7 +154,7 @@ test("a schema of a text, a coerced text, a call on a name other than z, a call 
         "export const computed = z['number']();",
         "export const deep = z[coerce].number();",
       ]),
-      settingsWithTheRules,
+      settingsOfCodeChecks,
     ),
     [],
   );
@@ -160,7 +163,7 @@ test("a schema of a text, a coerced text, a call on a name other than z, a call 
 test("the message of the type names code-checks/values, and the message of the schema says to give the number its kind", () => {
   const output = outputOfTheLint(
     ["--format", "unix", written("messages.ts", theTypeAndTheSchema)],
-    settingsWithTheRules,
+    settingsOfCodeChecks,
   );
   assert.match(
     output,
@@ -172,32 +175,45 @@ test("the message of the type names code-checks/values, and the message of the s
   );
 });
 
-test("the settings of code-checks report neither the type number nor a schema of a number", () => {
+test("the settings of code-checks report the type number of a parameter and a call of z.number()", () => {
   assert.deepEqual(
     reportsOfTheNumbers(
       written("under-the-base.ts", theTypeAndTheSchema),
       settingsOfCodeChecks,
     ),
+    [
+      { code: bare, line: 2 },
+      { code: schema, line: 3 },
+    ],
+  );
+});
+
+test("settings that extend those of code-checks and turn the two rules off report neither the type number nor a call of z.number()", () => {
+  assert.deepEqual(
+    reportsOfTheNumbers(
+      written("without-the-rules.ts", theTypeAndTheSchema),
+      settingsWithoutTheRules,
+    ),
     [],
   );
 });
 
-test("settings that turn the two rules on for the files of one folder report both lines of a file of that folder, and none of a file of another", () => {
+test("settings that extend those of code-checks and turn the two rules off for the files of one folder report no line of a file of that folder, and both lines of a file of another", () => {
   mkdirSync(join(sampleFolder, "views"));
   mkdirSync(join(sampleFolder, "scripts"));
   assert.deepEqual(
     [join("views", "goal.ts"), join("scripts", "goal.ts")].map((file) =>
       reportsOfTheNumbers(
         written(file, theTypeAndTheSchema),
-        settingsForOneFolder,
+        settingsThatLeaveOutOneFolder,
       ),
     ),
     [
+      [],
       [
         { code: bare, line: 2 },
         { code: schema, line: 3 },
       ],
-      [],
     ],
   );
 });
