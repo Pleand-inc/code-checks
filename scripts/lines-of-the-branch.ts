@@ -5,7 +5,7 @@ const HUNK_OF_A_DIFF = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm;
 
 const RANGE_OF_A_FILE = /:\d/;
 
-function gitIn(root: string, words: string[]) {
+export function gitIn(root: string, words: string[]) {
   const run = spawnSync("git", words, { cwd: root, encoding: "utf8" });
   if (run.status !== 0) {
     throw new Error(`git ${words.join(" ")}: ${run.stderr.trim()}`);
