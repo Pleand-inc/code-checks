@@ -13,6 +13,10 @@ import {
   KINDS_FILE,
   principlesIn,
 } from "code-checks/parts/read";
+import {
+  type CountOfPaths,
+  countOfPaths,
+} from "code-checks/scripts/kinds-of-numbers";
 import { mergeBaseIn } from "code-checks/scripts/lines-of-the-branch";
 import {
   filesReachedBy,
@@ -20,6 +24,8 @@ import {
   isATestFileInItsPlace,
   testFilesIn,
 } from "code-checks/scripts/tests-of-files";
+import { plain } from "code-checks/values/kind";
+import { type Place, place } from "code-checks/values/places";
 import * as z from "zod";
 
 const CODE_FILE = /^(?:scripts|lint|hooks|parts)\/.+\.ts$/;
@@ -56,7 +62,7 @@ function rowsOfForm<Row>(rows: unknown[], form: z.ZodType<Row>) {
 function faultsOfForm(
   rows: unknown[],
   form: z.ZodType,
-  labelOf: (row: unknown, index: number) => string,
+  labelOf: (row: unknown, where: Place) => string,
 ) {
   return rows.flatMap((row, index) => {
     const parsed = form.safeParse(row);
@@ -64,19 +70,21 @@ function faultsOfForm(
       return [];
     }
     return parsed.error.issues.map((issue) =>
-      [labelOf(row, index), ...issue.path, issue.message].join(": "),
+      [labelOf(row, place.of(index)), ...issue.path, issue.message].join(": "),
     );
   });
 }
 
-function labelOfAnEntry(row: unknown, index: number) {
+function labelOfAnEntry(row: unknown, where: Place) {
   const named = z.object({ path: z.string().min(1) }).safeParse(row);
-  return named.success ? named.data.path : (`entry ${index + 1}` as const);
+  return named.success
+    ? named.data.path
+    : (`entry ${plain(where) + 1}` as const);
 }
 
-function labelOfAKind(row: unknown, index: number) {
+function labelOfAKind(row: unknown, where: Place) {
   const named = z.object({ number: z.string().min(1) }).safeParse(row);
-  return `kind ${named.success ? named.data.number : index + 1}` as const;
+  return `kind ${named.success ? named.data.number : plain(where) + 1}` as const;
 }
 
 function countOf<Value>(values: Value[], value: Value) {
@@ -118,9 +126,9 @@ function faultsOfFiles(root: string, entries: Entry[]) {
 }
 
 interface RunInOrder {
-  index: number;
+  where: Place;
   path: string;
-  length: number;
+  length: CountOfPaths;
 }
 
 function longestRunsInOrderFrom(paths: string[]) {
@@ -128,24 +136,28 @@ function longestRunsInOrderFrom(paths: string[]) {
     .reduceRight((below, path, index) => {
       const lengths = below
         .filter((run) => path <= run.path)
-        .map(({ length }) => length);
-      below.push({ index, path, length: 1 + Math.max(0, ...lengths) });
+        .map(({ length }) => plain(length));
+      below.push({
+        where: place.of(index),
+        path,
+        length: countOfPaths.of(1 + Math.max(0, ...lengths)),
+      });
       return below;
     }, new Array<RunInOrder>())
     .toReversed();
 }
 
-function indicesThatStay(paths: string[]) {
+function placesThatStay(paths: string[]) {
   const runs = longestRunsInOrderFrom(paths);
-  const longest = Math.max(...runs.map(({ length }) => length));
+  const longest = Math.max(...runs.map(({ length }) => plain(length)));
   return runs
     .reduce((staying, run) => {
-      if (run.length === longest - staying.length) {
+      if (plain(run.length) === longest - staying.length) {
         staying.push(run);
       }
       return staying;
     }, new Array<RunInOrder>())
-    .map(({ index }) => index);
+    .map(({ where }) => where);
 }
 
 function placeOf(path: string, paths: string[]) {
@@ -159,9 +171,9 @@ function placeOf(path: string, paths: string[]) {
 
 function faultsOfTheOrder(entries: Entry[]) {
   const paths = entries.map(({ path }) => path);
-  const staying = new Set(indicesThatStay(paths));
+  const staying = new Set(placesThatStay(paths));
   return paths
-    .filter((_, index) => !staying.has(index))
+    .filter((_, index) => !staying.has(place.of(index)))
     .toSorted()
     .map(
       (path) =>

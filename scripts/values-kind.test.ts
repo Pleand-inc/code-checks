@@ -21,7 +21,9 @@ const even = kindOf(["even"], {
   holds: (value) => value % 2 === 0,
 });
 
-function resultOf(maker: Maker<unknown>, value: number) {
+type Given = Parameters<Maker<unknown>["of"]>[0];
+
+function resultOf(maker: Maker<unknown>, value: Given) {
   try {
     return maker.of(value);
   } catch (error) {

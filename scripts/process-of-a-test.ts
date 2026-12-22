@@ -7,6 +7,10 @@ import type { Readable } from "node:stream";
 import { setTimeout as wait } from "node:timers/promises";
 import { getSystemErrorName } from "node:util";
 
+import { statusOfAnEnd } from "code-checks/scripts/schemas-of-numbers";
+import { plain } from "code-checks/values/kind";
+import { line } from "code-checks/values/places";
+import { exitStatus } from "code-checks/values/processes";
 import * as z from "zod";
 
 const MILLISECONDS_BETWEEN_TWO_LOOKS = 20;
@@ -19,13 +23,13 @@ export const WAITS_AND_ENDS_BY_ITSELF =
 const WAIT_OF_ITS_OWN =
   /\bsetInterval\s*\(|\bsetTimeout\s*\(\s*(?:\(\s*\)\s*=>\s*(?:\{\s*\}|undefined|null)|function\s*\(\s*\)\s*\{\s*\})\s*,\s*\d/g;
 
-function lineAt(text: string, index: number) {
-  return text.slice(0, index).split("\n").length;
+function lineAfter(before: string) {
+  return line.of(before.split("\n").length);
 }
 
 export function linesWithAWaitOfItsOwn(text: string) {
   return Array.from(text.matchAll(WAIT_OF_ITS_OWN), (call) =>
-    lineAt(text, call.index),
+    lineAfter(text.slice(0, call.index)),
   );
 }
 
@@ -44,7 +48,7 @@ export function filesThatStandInsAreWrittenIn(repository: string) {
 export function waitsOfTheirOwnIn(repository: string) {
   return filesThatStandInsAreWrittenIn(repository).flatMap((file) =>
     linesWithAWaitOfItsOwn(readFileSync(join(repository, file), "utf8")).map(
-      (line) => `${file}:${line}` as const,
+      (found) => `${file}:${plain(found)}` as const,
     ),
   );
 }
@@ -90,32 +94,38 @@ export async function nextLineOf(stream: Readable) {
   if (endedBeforeTheFirstWait(stream)) {
     throw outputEnded();
   }
-  const line = await linesOf(stream).next();
-  if (line.done === true) {
+  const next = await linesOf(stream).next();
+  if (next.done === true) {
     throw outputEnded();
   }
-  return line.value;
+  return next.value;
 }
 
-const endOfAProcess = z.tuple([z.number().nullable(), z.string().nullable()]);
+const endOfAProcess = z.tuple([
+  statusOfAnEnd.nullable(),
+  z.string().nullable(),
+]);
 
 function hasEnded(started: ChildProcess) {
   return started.exitCode !== null || started.signalCode !== null;
 }
 
-function failureOfTheStart(errorNumber: number) {
-  const code = getSystemErrorName(errorNumber);
+function failureOfTheStart(code: string) {
   return Object.assign(new Error(`the process could not be started: ${code}`), {
     code,
   });
 }
 
+function statusOf(ended: ChildProcess) {
+  return ended.exitCode === null ? null : exitStatus.of(ended.exitCode);
+}
+
 export async function statusAtTheEndOf(started: ChildProcess) {
   if (started.exitCode !== null && started.exitCode < 0) {
-    throw failureOfTheStart(started.exitCode);
+    throw failureOfTheStart(getSystemErrorName(started.exitCode));
   }
   if (hasEnded(started)) {
-    return started.exitCode;
+    return statusOf(started);
   }
   const [status] = endOfAProcess.parse(await once(started, "exit"));
   return status;
