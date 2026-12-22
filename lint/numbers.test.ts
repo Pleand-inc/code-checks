@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -9,6 +15,7 @@ import {
   outputOfTheLint,
   reportsOfTheLint,
 } from "code-checks/scripts/lint-of-a-test";
+import * as z from "zod";
 
 const bare = "code-checks(no-bare-number)";
 const schema = "code-checks(no-schema-of-a-bare-number)";
@@ -24,6 +31,12 @@ const settingsOfCodeChecks = fileURLToPath(
 const sampleFolder = mkdtempSync(join(tmpdir(), "code-checks-numbers-"));
 
 after(() => rmSync(sampleFolder, { recursive: true }));
+
+const settingsThatSayNothing = join(sampleFolder, "silent.json");
+writeFileSync(
+  settingsThatSayNothing,
+  JSON.stringify({ extends: [settingsOfCodeChecks] }),
+);
 
 const settingsWithoutTheRules = join(sampleFolder, "without-the-rules.json");
 writeFileSync(
@@ -185,6 +198,35 @@ test("the settings of code-checks report the type number of a parameter and a ca
       { code: bare, line: 2 },
       { code: schema, line: 3 },
     ],
+  );
+});
+
+test("settings that extend those of code-checks and say nothing of the two rules report the type number of a parameter and a call of z.number()", () => {
+  assert.deepEqual(
+    reportsOfTheNumbers(
+      written("under-silent-settings.ts", theTypeAndTheSchema),
+      settingsThatSayNothing,
+    ),
+    [
+      { code: bare, line: 2 },
+      { code: schema, line: 3 },
+    ],
+  );
+});
+
+test("oxlintrc.json sets the two rules of the numbers to error, and leaves no file out", () => {
+  const settings = z
+    .looseObject({ rules: z.record(z.string(), z.unknown()) })
+    .parse(JSON.parse(readFileSync(settingsOfCodeChecks, "utf8")));
+  assert.deepEqual(
+    {
+      type: settings.rules["code-checks/no-bare-number"],
+      schema: settings.rules["code-checks/no-schema-of-a-bare-number"],
+      leavingFilesOut: ["overrides", "ignorePatterns"].filter(
+        (name) => name in settings,
+      ),
+    },
+    { type: "error", schema: "error", leavingFilesOut: [] },
   );
 });
 
