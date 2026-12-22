@@ -4,7 +4,9 @@ import { test } from "node:test";
 import { type Maker, plain } from "code-checks/values/kind";
 import { at, days, line, place, placed } from "code-checks/values/places";
 
-function resultsOf(maker: Maker<unknown>, values: number[]) {
+type Given = Parameters<Maker<unknown>["of"]>[0];
+
+function resultsOf(maker: Maker<unknown>, values: Given[]) {
   return values.map((value) => {
     try {
       return maker.of(value);

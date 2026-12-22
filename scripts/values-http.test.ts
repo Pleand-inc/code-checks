@@ -4,19 +4,19 @@ import { createServer } from "node:http";
 import { test } from "node:test";
 
 import { httpStatus } from "code-checks/values/http";
-import * as z from "zod";
 
-const addressOfAServer = z.object({ port: z.number() });
+type StatusSent = 401 | 999;
 
-async function statusFetchedFromAServerOf(status: number) {
+async function statusFetchedFromAServerOf(status: StatusSent) {
   const server = createServer((_, response) => {
     response.writeHead(status).end();
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  const { port } = addressOfAServer.parse(server.address());
+  const address = server.address();
+  assert.ok(address !== null && typeof address === "object");
   try {
-    return (await fetch(`http://127.0.0.1:${port}`)).status;
+    return (await fetch(`http://127.0.0.1:${address.port}`)).status;
   } finally {
     server.close();
   }

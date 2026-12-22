@@ -105,7 +105,7 @@ function sameFileIn(copy: string, path: string) {
   );
 }
 
-test("a copy of code-checks, named for a copy, holds the scripts/, the parts/ and the package.json of code-checks, links the packages that the scripts import, and holds each program given, which runs", () => {
+test("a copy of code-checks, named for a copy, holds the scripts/, the parts/, the values/ and the package.json of code-checks, links the packages that the scripts import, and holds each program given, which runs", () => {
   const copy = copyOfCodeChecksWith({
     "a-program": `#!${process.execPath}\nconsole.log("a-program ran");\n`,
   });
@@ -117,6 +117,7 @@ test("a copy of code-checks, named for a copy, holds the scripts/, the parts/ an
       name: startOfTheName(copy),
       scripts: filesIn(copy, "scripts"),
       parts: filesIn(copy, "parts"),
+      values: filesIn(copy, "values"),
       manifest: readFileSync(join(copy, "package.json"), "utf8"),
       zod: sameFileIn(copy, "node_modules/zod"),
       program: program.stdout,
@@ -125,6 +126,7 @@ test("a copy of code-checks, named for a copy, holds the scripts/, the parts/ an
       name: "code-checks-copy-",
       scripts: filesIn(codeChecks, "scripts"),
       parts: filesIn(codeChecks, "parts"),
+      values: filesIn(codeChecks, "values"),
       manifest: readFileSync(join(codeChecks, "package.json"), "utf8"),
       zod: true,
       program: "a-program ran\n",

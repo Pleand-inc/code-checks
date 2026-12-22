@@ -11,6 +11,8 @@ import {
   statusAtTheEndOf,
   WAITS_AND_ENDS_BY_ITSELF,
 } from "code-checks/scripts/process-of-a-test";
+import { plain } from "code-checks/values/kind";
+import { type ProcessId, processId } from "code-checks/values/processes";
 import * as z from "zod";
 
 const script = join(import.meta.dirname, "in-a-temporary-folder.ts");
@@ -56,9 +58,9 @@ function startNodeThrough(folderOfTheSystem: string, code: string) {
   return startThrough(folderOfTheSystem, process.execPath, "-e", code);
 }
 
-function isRunning(pid: number) {
+function isRunning(pid: ProcessId) {
   try {
-    process.kill(pid, 0);
+    process.kill(plain(pid), 0);
     return true;
   } catch {
     return false;
@@ -248,7 +250,7 @@ test("a process that the killed command left running gets no signal from the scr
   const [command, leftRunning] = run.firstLine.split(" ").map(Number);
   process.kill(command, "SIGKILL");
   await statusAtTheEndOf(run.started);
-  const stillRunning = isRunning(leftRunning);
+  const stillRunning = isRunning(processId.of(leftRunning));
   process.kill(leftRunning, "SIGKILL");
   assert.deepEqual(
     { stillRunning, left: readdirSync(folderOfTheSystem) },
@@ -268,7 +270,7 @@ for (const signal of SIGNALS_PASSED_ON) {
     assert.deepEqual(
       {
         status,
-        commandIsRunning: isRunning(Number(run.firstLine)),
+        commandIsRunning: isRunning(processId.of(Number(run.firstLine))),
         left: readdirSync(folderOfTheSystem),
       },
       { status: 1, commandIsRunning: false, left: [] },

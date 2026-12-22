@@ -9,6 +9,7 @@ import {
   outputOfTheLint,
   reportsOfTheLint,
 } from "code-checks/scripts/lint-of-a-test";
+import { plain } from "code-checks/values/kind";
 
 const settingsOfCodeChecks = fileURLToPath(
   new URL("../oxlintrc.json", import.meta.url),
@@ -683,7 +684,7 @@ for (const { rule, file, passes, reported } of samples) {
     assert.deepEqual(
       reportsOfThePlugin(target).map(({ code, line }) => ({
         code,
-        source: lines[line - 1],
+        source: lines[plain(line) - 1],
       })),
       reported.map((source) => ({ code: rule, source })),
     );

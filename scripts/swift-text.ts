@@ -1,5 +1,14 @@
 import { basename } from "node:path";
 
+import {
+  endOf,
+  nextPlace,
+  placeAfter,
+  textBetween,
+} from "code-checks/scripts/moves-of-a-place";
+import { plain } from "code-checks/values/kind";
+import { at, line, type Place, place } from "code-checks/values/places";
+
 const SPACE = /\s*/y;
 const LINE_COMMENT = /\/\/[^\n]*/y;
 const BLOCK_COMMENT_EDGE = /\/\*|\*\//g;
@@ -9,51 +18,53 @@ const WORD = /`[^`\n]+`|[\p{XID_Start}_$]\p{XID_Continue}*/uy;
 
 interface Piece {
   kind?: "comment" | "word";
-  start: number;
-  end: number;
+  start: Place;
+  end: Place;
 }
 
-function startOfTheNextPiece(text: string, from: number) {
-  SPACE.lastIndex = from;
+function startOfTheNextPiece(text: string, from: Place) {
+  SPACE.lastIndex = plain(from);
   SPACE.exec(text);
-  return SPACE.lastIndex;
+  return place.of(SPACE.lastIndex);
 }
 
-function endOfABlockComment(text: string, start: number) {
+function endOfABlockComment(text: string, start: Place) {
   let opened = 0;
   let closed = 0;
-  for (const edge of text.slice(start).matchAll(BLOCK_COMMENT_EDGE)) {
+  for (const edge of text.slice(plain(start)).matchAll(BLOCK_COMMENT_EDGE)) {
     opened += Number(edge[0] === "/*");
     closed += Number(edge[0] === "*/");
     if (opened === closed) {
-      return start + edge.index + edge[0].length;
+      return place.of(plain(start) + edge.index + edge[0].length);
     }
   }
-  return text.length;
+  return endOf(text);
 }
 
-function endOfACommentAt(text: string, start: number) {
-  if (text.startsWith("/*", start)) {
+function endOfACommentAt(text: string, start: Place) {
+  if (text.startsWith("/*", plain(start))) {
     return endOfABlockComment(text, start);
   }
-  LINE_COMMENT.lastIndex = start;
-  return LINE_COMMENT.exec(text) === null ? undefined : LINE_COMMENT.lastIndex;
+  LINE_COMMENT.lastIndex = plain(start);
+  return LINE_COMMENT.exec(text) === null
+    ? undefined
+    : place.of(LINE_COMMENT.lastIndex);
 }
 
-function endOfAPatternAt(text: string, start: number) {
-  OPENER_OF_A_PATTERN.lastIndex = start;
+function endOfAPatternAt(text: string, start: Place) {
+  OPENER_OF_A_PATTERN.lastIndex = plain(start);
   const opener = OPENER_OF_A_PATTERN.exec(text);
   if (opener === null) {
     return undefined;
   }
   const closer = new RegExp(`/${opener[1]}`, "g");
   closer.lastIndex = OPENER_OF_A_PATTERN.lastIndex;
-  return closer.exec(text) === null ? text.length : closer.lastIndex;
+  return closer.exec(text) === null ? endOf(text) : place.of(closer.lastIndex);
 }
 
-function endOfAWordAt(text: string, start: number) {
-  WORD.lastIndex = start;
-  return WORD.exec(text) === null ? undefined : WORD.lastIndex;
+function endOfAWordAt(text: string, start: Place) {
+  WORD.lastIndex = plain(start);
+  return WORD.exec(text) === null ? undefined : place.of(WORD.lastIndex);
 }
 
 function edgesOfAStringOpenedBy(hashes: string, quotes: string) {
@@ -61,39 +72,40 @@ function edgesOfAStringOpenedBy(hashes: string, quotes: string) {
   return new RegExp(`\\\\${hashes}|${quotes}${hashes}${endOfTheLine}`, "g");
 }
 
-function endOfAStringAt(text: string, start: number, pieces: Piece[]) {
-  OPENER_OF_A_STRING.lastIndex = start;
+function endOfAStringAt(text: string, start: Place, pieces: Piece[]) {
+  OPENER_OF_A_STRING.lastIndex = plain(start);
   const opener = OPENER_OF_A_STRING.exec(text);
   if (opener === null) {
     return undefined;
   }
   const edges = edgesOfAStringOpenedBy(opener[1], opener[2]);
   let startOfThePiece = start;
-  edges.lastIndex = start + opener[0].length;
+  edges.lastIndex = plain(placeAfter(start, opener[0]));
   for (;;) {
     const edge = edges.exec(text);
     if (edge === null) {
-      return text.length;
+      return endOf(text);
     }
     if (!edge[0].startsWith("\\")) {
-      pieces.push({ start: startOfThePiece, end: edges.lastIndex });
-      return edges.lastIndex;
+      const end = place.of(edges.lastIndex);
+      pieces.push({ start: startOfThePiece, end });
+      return end;
     }
     if (text[edges.lastIndex] === "(") {
-      const open = edges.lastIndex;
+      const open = place.of(edges.lastIndex);
       pieces.push(
         { start: startOfThePiece, end: open },
-        { start: open, end: open + 1 },
+        { start: open, end: nextPlace(open) },
       );
-      startOfThePiece = endOfTheCodeFrom(text, open + 1, pieces);
-      edges.lastIndex = startOfThePiece;
+      startOfThePiece = endOfTheCodeFrom(text, nextPlace(open), pieces);
+      edges.lastIndex = plain(startOfThePiece);
     } else {
       edges.lastIndex += 1;
     }
   }
 }
 
-function endOfThePieceAt(text: string, start: number, pieces: Piece[]) {
+function endOfThePieceAt(text: string, start: Place, pieces: Piece[]) {
   const endOfAComment = endOfACommentAt(text, start);
   if (endOfAComment !== undefined) {
     pieces.push({ kind: "comment", start, end: endOfAComment });
@@ -113,44 +125,50 @@ function endOfThePieceAt(text: string, start: number, pieces: Piece[]) {
     pieces.push({ kind: "word", start, end: endOfAWord });
     return endOfAWord;
   }
-  pieces.push({ start, end: start + 1 });
-  return start + 1;
+  const end = nextPlace(start);
+  pieces.push({ start, end });
+  return end;
 }
 
-function endOfTheCodeFrom(text: string, from: number, pieces: Piece[]) {
+function endOfTheCodeFrom(text: string, from: Place, pieces: Piece[]) {
   let opened = 0;
   let start = startOfTheNextPiece(text, from);
-  while (start < text.length) {
+  while (start < endOf(text)) {
     const end = endOfThePieceAt(text, start, pieces);
-    opened += Number(text[start] === "(") - Number(text[start] === ")");
+    const mark = text.charAt(plain(start));
+    opened += Number(mark === "(") - Number(mark === ")");
     if (opened < 0) {
       return end;
     }
     start = startOfTheNextPiece(text, end);
   }
-  return text.length;
+  return endOf(text);
 }
 
 function piecesOf(text: string) {
   const pieces = new Array<Piece>();
-  let end = 0;
-  while (end < text.length) {
+  let end = place.of(0);
+  while (end < endOf(text)) {
     end = endOfTheCodeFrom(text, end, pieces);
   }
   return pieces;
 }
 
-function linesBetween(text: string, from: number, to: number) {
-  return text.slice(from, to).split("\n").length - 1;
+function linesBetween(text: string, from: Place, to: Place) {
+  return textBetween(text, from, to).split("\n").length - 1;
 }
 
 function tokensOf(text: string) {
-  let line = 1;
-  let read = 0;
+  let linesRead = 1;
+  let read = place.of(0);
   return piecesOf(text).map((piece) => {
-    line += linesBetween(text, read, piece.start);
+    linesRead += linesBetween(text, read, piece.start);
     read = piece.start;
-    return { ...piece, text: text.slice(piece.start, piece.end), line };
+    return {
+      ...piece,
+      text: textBetween(text, piece.start, piece.end),
+      line: line.of(linesRead),
+    };
   });
 }
 
@@ -159,7 +177,7 @@ type Token = ReturnType<typeof tokensOf>[number];
 export function commentLinesOfSwift(text: string) {
   const lines = tokensOf(text)
     .filter(({ kind }) => kind === "comment")
-    .map(({ line }) => line);
+    .map((token) => token.line);
   return Array.from(new Set(lines));
 }
 
@@ -188,20 +206,20 @@ function stepOfDepth(token: Token) {
   );
 }
 
-function closeOfTheLevelFrom(code: Token[], from: number) {
+function closeOfTheLevelFrom(code: Token[], from: Place) {
   let depth = 0;
-  for (let index = from; index < code.length; index += 1) {
+  for (let index = plain(from); index < code.length; index += 1) {
     depth += stepOfDepth(code[index]);
     if (depth < 0) {
-      return index;
+      return place.of(index);
     }
   }
-  return code.length;
+  return endOf(code);
 }
 
-function indexOfTheNext(code: Token[], from: number, text: string) {
-  const index = code.slice(from).findIndex((token) => is(token, text));
-  return index === -1 ? code.length : from + index;
+function placeOfTheNext(code: Token[], from: Place, text: string) {
+  const index = code.slice(plain(from)).findIndex((token) => is(token, text));
+  return index === -1 ? endOf(code) : place.of(plain(from) + index);
 }
 
 function wordsAfterAnAt(code: Token[], names: readonly string[]) {
@@ -239,7 +257,8 @@ function startsWithACapital(token: Token | undefined) {
 
 const WORDS_BEFORE_A_NAME_THAT_IS_DECLARED = ["func", "case"];
 
-function isCalledAsAFunction(code: Token[], index: number) {
+function isCalledAsAFunction(code: Token[], where: Place) {
+  const index = plain(where);
   if (
     !is(code[index + 1], "(") ||
     isOneOf(code[index - 1], WORDS_BEFORE_A_NAME_THAT_IS_DECLARED)
@@ -255,7 +274,8 @@ function callsThatEndTheProgram(code: Token[], file: string) {
       ? CALLS_THAT_END_THE_PROGRAM
       : [...CALLS_THAT_END_THE_PROGRAM, "exit"];
   return code.filter(
-    (token, index) => isOneOf(token, calls) && isCalledAsAFunction(code, index),
+    (token, index) =>
+      isOneOf(token, calls) && isCalledAsAFunction(code, place.of(index)),
   );
 }
 
@@ -290,12 +310,14 @@ function isAFailureOfAnyKind(type: Token[]) {
   );
 }
 
-function typeNamedAfterThrows(code: Token[], index: number) {
-  return code.slice(index + 2, closeOfTheLevelFrom(code, index + 2));
+function typeNamedAfterThrows(code: Token[], where: Place) {
+  const start = nextPlace(nextPlace(where));
+  return code.slice(plain(start), plain(closeOfTheLevelFrom(code, start)));
 }
 
-function typeThatAnAliasNames(code: Token[], index: number) {
-  const afterEquals = code.slice(indexOfTheNext(code, index, "=") + 1);
+function typeThatAnAliasNames(code: Token[], where: Place) {
+  const equals = placeOfTheNext(code, where, "=");
+  const afterEquals = code.slice(plain(nextPlace(equals)));
   return afterEquals.filter((token) => token.line === afterEquals[0].line);
 }
 
@@ -304,11 +326,11 @@ function failuresWithoutKinds(code: Token[]) {
     if (is(token, "throws")) {
       return (
         !is(code[index + 1], "(") ||
-        isAFailureOfAnyKind(typeNamedAfterThrows(code, index))
+        isAFailureOfAnyKind(typeNamedAfterThrows(code, place.of(index)))
       );
     }
     if (is(token, "typealias")) {
-      return isAFailureOfAnyKind(typeThatAnAliasNames(code, index));
+      return isAFailureOfAnyKind(typeThatAnAliasNames(code, place.of(index)));
     }
     return is(token, "rethrows");
   });
@@ -324,7 +346,8 @@ const VALUES_WITHOUT_A_TYPE = [
 
 const MARKS_AFTER_THE_NAME_OF_A_CLASS = ["{", ":", "<"];
 
-function isFinal(code: Token[], index: number) {
+function isFinal(code: Token[], where: Place) {
+  const index = plain(where);
   return code
     .slice(0, index)
     .some((token) => token.line === code[index].line && is(token, "final"));
@@ -337,7 +360,7 @@ function classesThatAreNotFinal(code: Token[]) {
       isAWord(code[index + 1]) &&
       !is(code[index + 1], "subscript") &&
       isOneOf(code[index + 2], MARKS_AFTER_THE_NAME_OF_A_CLASS) &&
-      !isFinal(code, index),
+      !isFinal(code, place.of(index)),
   );
 }
 
@@ -395,7 +418,8 @@ function codeThatItsPlaceOfUseDoesNotShow(code: Token[]) {
   });
 }
 
-function opensAListOfTypes(code: Token[], index: number) {
+function opensAListOfTypes(code: Token[], where: Place) {
+  const index = plain(where);
   return (
     is(code[index], "<") &&
     isAWord(code[index - 1]) &&
@@ -403,25 +427,25 @@ function opensAListOfTypes(code: Token[], index: number) {
   );
 }
 
-function closeOfTheListOfTypesAt(code: Token[], open: number) {
+function closeOfTheListOfTypesAt(code: Token[], open: Place) {
   let opened = 0;
   const close = code.findIndex((token, index) => {
-    if (index < open) {
+    if (index < plain(open)) {
       return false;
     }
     opened += Number(is(token, "<"));
     opened -= Number(is(token, ">") && !is(code[index - 1], "-"));
     return opened === 0;
   });
-  return close === -1 ? code.length : close;
+  return close === -1 ? endOf(code) : place.of(close);
 }
 
-function commasOfTheListAt(code: Token[], open: number) {
+function commasOfTheListAt(code: Token[], open: Place) {
   let commas = 0;
   let depth = 0;
-  for (let index = open + 1; index < code.length; index += 1) {
-    if (opensAListOfTypes(code, index)) {
-      index = closeOfTheListOfTypesAt(code, index);
+  for (let index = plain(open) + 1; index < code.length; index += 1) {
+    if (opensAListOfTypes(code, place.of(index))) {
+      index = plain(closeOfTheListOfTypesAt(code, place.of(index)));
       continue;
     }
     const step = stepOfDepth(code[index]);
@@ -434,13 +458,14 @@ function commasOfTheListAt(code: Token[], open: number) {
   return 0;
 }
 
-function holdsMoreThanThreeParts(code: Token[], open: number) {
+function holdsMoreThanThreeParts(code: Token[], open: Place) {
   return commasOfTheListAt(code, open) > 2;
 }
 
 const DECLARATIONS_AFTER_A_DOT_OR_NOT = ["init", "subscript"];
 
-function declaresParameters(code: Token[], index: number) {
+function declaresParameters(code: Token[], where: Place) {
+  const index = plain(where);
   return (
     is(code[index], "func") ||
     (isOneOf(code[index], DECLARATIONS_AFTER_A_DOT_OR_NOT) &&
@@ -450,38 +475,38 @@ function declaresParameters(code: Token[], index: number) {
 
 function listsOfMoreThanThreeDeclaredParameters(code: Token[]) {
   return code.flatMap((_token, index) => {
-    if (!declaresParameters(code, index)) {
+    if (!declaresParameters(code, place.of(index))) {
       return [];
     }
-    const open = indexOfTheNext(code, index, "(");
-    return holdsMoreThanThreeParts(code, open) ? [code[open]] : [];
+    const open = placeOfTheNext(code, place.of(index), "(");
+    return holdsMoreThanThreeParts(code, open) ? [at(code, open)] : [];
   });
 }
 
-function startOfTheParametersOfABlock(code: Token[], open: number) {
-  let start = open + 1;
-  while (is(code[start], "@")) {
-    start += 2;
+function startOfTheParametersOfABlock(code: Token[], open: Place) {
+  let start = nextPlace(open);
+  while (is(at(code, start), "@")) {
+    start = nextPlace(nextPlace(start));
   }
-  return is(code[start], "[")
-    ? closeOfTheLevelFrom(code, start + 1) + 1
+  return is(at(code, start), "[")
+    ? nextPlace(closeOfTheLevelFrom(code, nextPlace(start)))
     : start;
 }
 
 const ENDS_OF_WHERE_THE_HEAD_OF_A_CLOSURE_MAY_BE = ["{", "}", "=", "in"];
 
-function isFollowedByIn(code: Token[], from: number) {
+function isFollowedByIn(code: Token[], from: Place) {
   const end = code
-    .slice(from)
+    .slice(plain(from))
     .find((token) =>
       isOneOf(token, ENDS_OF_WHERE_THE_HEAD_OF_A_CLOSURE_MAY_BE),
     );
   return is(end, "in");
 }
 
-function namesMoreThanThreeParametersBeforeIn(code: Token[], start: number) {
+function namesMoreThanThreeParametersBeforeIn(code: Token[], start: Place) {
   let names = 0;
-  let index = start;
+  let index = plain(start);
   while (isAWord(code[index]) && is(code[index + 1], ",")) {
     names += 1;
     index += 2;
@@ -489,12 +514,12 @@ function namesMoreThanThreeParametersBeforeIn(code: Token[], start: number) {
   return names > 2 && is(code[index + 1], "in");
 }
 
-function takesMoreThanThreeParameters(code: Token[], open: number) {
+function takesMoreThanThreeParameters(code: Token[], open: Place) {
   const start = startOfTheParametersOfABlock(code, open);
-  if (!is(code[start], "(")) {
+  if (!is(at(code, start), "(")) {
     return namesMoreThanThreeParametersBeforeIn(code, start);
   }
-  const close = closeOfTheLevelFrom(code, start + 1);
+  const close = closeOfTheLevelFrom(code, nextPlace(start));
   return isFollowedByIn(code, close) && holdsMoreThanThreeParts(code, start);
 }
 
@@ -504,7 +529,7 @@ function closuresWithMoreThanThreeParameters(code: Token[]) {
   return code.filter(
     (token, index) =>
       (isAWord(token) && FOURTH_PARAMETER_WITHOUT_A_NAME.test(token.text)) ||
-      (is(token, "{") && takesMoreThanThreeParameters(code, index)),
+      (is(token, "{") && takesMoreThanThreeParameters(code, place.of(index))),
   );
 }
 
@@ -575,12 +600,14 @@ function refusedFormsIn(code: Token[], file: string) {
 export function refusedFormsOfSwift(text: string, file: string) {
   const code = tokensOf(text).filter((token) => token.kind !== "comment");
   return refusedFormsIn(code, file)
-    .flatMap(({ form, found }) => found.map(({ line }) => ({ line, form })))
+    .flatMap(({ form, found }) =>
+      found.map((token) => ({ line: token.line, form })),
+    )
     .filter(
       (one, index, all) =>
         all.findIndex(
           (other) => other.line === one.line && other.form === one.form,
         ) === index,
     )
-    .toSorted((one, other) => one.line - other.line);
+    .toSorted((one, other) => plain(one.line) - plain(other.line));
 }

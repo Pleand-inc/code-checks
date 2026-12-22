@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { column } from "code-checks/scripts/kinds-of-numbers";
 import {
   filesAfterTheRunAlone,
   placesOutOfTimeIn,
@@ -10,6 +11,7 @@ import type {
   FileOfARun,
   MutantOfAReport,
 } from "code-checks/scripts/mutation-survivors";
+import { line } from "code-checks/values/places";
 
 const SOURCE = "const a = b ? 1 : 2;\nconst c = d;\n";
 
@@ -19,14 +21,14 @@ const MUTANT = {
   replacement: "true",
   status: "Timeout",
   location: {
-    start: { line: 1, column: 11 },
-    end: { line: 1, column: 12 },
+    start: { line: line.of(1), column: column.of(11) },
+    end: { line: line.of(1), column: column.of(12) },
   },
 } satisfies MutantOfAReport;
 
 const ELSEWHERE = {
-  start: { line: 2, column: 11 },
-  end: { line: 2, column: 12 },
+  start: { line: line.of(2), column: column.of(11) },
+  end: { line: line.of(2), column: column.of(12) },
 };
 
 function fileOf(path: string, mutants: MutantOfAReport[]) {

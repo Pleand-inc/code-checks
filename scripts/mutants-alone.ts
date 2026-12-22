@@ -5,6 +5,7 @@ import type {
   FileOfARun,
   MutantOfAReport,
 } from "code-checks/scripts/mutation-survivors";
+import { plain } from "code-checks/values/kind";
 
 function ranOutOfTime(mutant: MutantOfAReport) {
   return mutant.status === "Timeout";
@@ -12,7 +13,7 @@ function ranOutOfTime(mutant: MutantOfAReport) {
 
 function placeOfAMutant(path: string, mutant: MutantOfAReport) {
   const { line, column } = mutant.location.start;
-  return `${path}:${line}:${column} ${mutant.mutatorName}` as const;
+  return `${path}:${plain(line)}:${plain(column)} ${mutant.mutatorName}` as const;
 }
 
 function mutantsIn(files: FileOfARun[]) {

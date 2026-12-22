@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
 
 import type { Entry } from "code-checks/scripts/room-entries";
+import { plain } from "code-checks/values/kind";
+import { type ProcessId, processId } from "code-checks/values/processes";
 
 const PID_AND_START_IN_A_LINE = /(\d+) (.*\S)/;
 
@@ -12,17 +14,21 @@ function startIn(line: string) {
     return [];
   }
   const [, pid, start] = found;
-  return [[Number(pid), start] as const];
+  return [[processId.of(Number(pid)), start] as const];
 }
 
-export function startsOf(pids: number[]) {
+export function startsOf(pids: ProcessId[]) {
   if (pids.length === 0) {
-    return new Map<number, string>();
+    return new Map<ProcessId, string>();
   }
-  const listed = spawnSync("ps", ["-o", "pid=,lstart=", "-p", pids.join(",")], {
-    encoding: "utf8",
-    env: { ...process.env, LC_ALL: "C", TZ: "UTC" },
-  });
+  const listed = spawnSync(
+    "ps",
+    ["-o", "pid=,lstart=", "-p", pids.map(plain).join(",")],
+    {
+      encoding: "utf8",
+      env: { ...process.env, LC_ALL: "C", TZ: "UTC" },
+    },
+  );
   if (
     listed.status === null ||
     listed.status > STATUS_WHEN_NO_PROCESS_IS_LISTED
@@ -35,13 +41,14 @@ export function startsOf(pids: number[]) {
 }
 
 export function startOfThisProcess() {
-  const start = startsOf([process.pid]).get(process.pid);
+  const pid = processId.of(process.pid);
+  const start = startsOf([pid]).get(pid);
   if (start === undefined) {
     throw new Error("ps: it did not list this process");
   }
   return start;
 }
 
-export function runs(entry: Entry, starts: Map<number, string>) {
+export function runs(entry: Entry, starts: Map<ProcessId, string>) {
   return starts.get(entry.pid) === entry.processStarted.trim();
 }

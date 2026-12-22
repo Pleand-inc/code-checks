@@ -23,6 +23,8 @@ import { readingOf } from "code-checks/scripts/mutation-reading";
 import { PATH_OF_THE_REPORT } from "code-checks/scripts/mutation-survivors";
 import type { MutantOfAReport } from "code-checks/scripts/mutation-survivors";
 import { writeFilesIn } from "code-checks/scripts/repository-of-a-test";
+import { type Kind as KindOf, kindOf, plain } from "code-checks/values/kind";
+import { count } from "code-checks/values/sets";
 
 const SOURCE = [
   'import { readFileSync } from "node:fs";',
@@ -89,14 +91,16 @@ function checkOf(entry: Partial<Entry>, mutants: MutantOfTheCase[]) {
   return checkIn(root, ["--mutate", "scripts/a.ts"]);
 }
 
-function countsOf(sizes: number[]) {
-  const [killed, check, stays, act] = sizes;
+const countOfMutants = kindOf(["count", "mutants"], count);
+
+function countsOf(sizes: KindOf<typeof countOfMutants>[]) {
+  const [killed, check, stays, act] = sizes.map(plain);
   return `killed: ${killed}\nneeds a check: ${check}\nstays as a known kind: ${stays}\nneeds an act: ${act}\n`;
 }
 
 function placeOf({ status, mutatorName, code }: MutantOfTheCase) {
   const { line, column } = placeIn(SOURCE, code).start;
-  return `scripts/a.ts:${line}:${column} ${status} ${mutatorName}`;
+  return `scripts/a.ts:${plain(line)}:${plain(column)} ${status} ${mutatorName}`;
 }
 
 function entryWith(stays: Entry["stays"], waits: Entry["waits"]) {
@@ -370,7 +374,7 @@ test("a run with 10 mutants killed, 1 that ran out of time, 2 survivors of a kno
   assert.equal(check.status, 0, check.stderr);
   assert.equal(
     linesAfterStryker(check.stdout),
-    `The mutants that ran out of time, 1, run again one at a time:\n${placeOf(TIMED_OUT).replace(" Timeout", "")}\nwhat StrykerJS prints\n${countsOf([10, 1, 2, 1])}The mutants that need a check:\n${RUN_THAT_ANSWERS_A_MUTANT_OUT_OF_TIME}\n${placeOf(TIMED_OUT)}, again when it ran alone; waits: the end of a command, bounded by a minute\nThe mutants that need an act:\n${placeOf(SURVIVOR_ELSEWHERE)}\n${RUN_OF_THE_SURVIVORS}\n`,
+    `The mutants that ran out of time, 1, run again one at a time:\n${placeOf(TIMED_OUT).replace(" Timeout", "")}\nwhat StrykerJS prints\n${countsOf([10, 1, 2, 1].map(countOfMutants.of))}The mutants that need a check:\n${RUN_THAT_ANSWERS_A_MUTANT_OUT_OF_TIME}\n${placeOf(TIMED_OUT)}, again when it ran alone; waits: the end of a command, bounded by a minute\nThe mutants that need an act:\n${placeOf(SURVIVOR_ELSEWHERE)}\n${RUN_OF_THE_SURVIVORS}\n`,
   );
 });
 
@@ -382,7 +386,7 @@ test("a mutant that ended with RuntimeError needs a check and is not counted as 
   const check = checkOf({}, [notRun]);
   assert.equal(
     linesAfterStryker(check.stdout),
-    `${countsOf([0, 1, 0, 0])}The mutants that need a check:\n${placeOf(notRun)}; waits: none\n`,
+    `${countsOf([0, 1, 0, 0].map(countOfMutants.of))}The mutants that need a check:\n${placeOf(notRun)}; waits: none\n`,
   );
 });
 
@@ -392,7 +396,9 @@ for (const status of ["Survived", "NoCoverage"] as const) {
       { ...SURVIVOR_OF_THE_ENCODING, status },
     ]);
     assert.ok(
-      linesAfterStryker(check.stdout).startsWith(countsOf([0, 0, 1, 0])),
+      linesAfterStryker(check.stdout).startsWith(
+        countsOf([0, 0, 1, 0].map(countOfMutants.of)),
+      ),
       check.stdout,
     );
     assert.doesNotMatch(check.stdout, /^The mutants that need an act:$/m);
@@ -414,7 +420,7 @@ for (const [what, survivor] of [
     ]);
     assert.equal(
       linesAfterStryker(check.stdout),
-      `${countsOf([0, 0, 1, 1])}The mutants that need an act:\n${placeOf(other)}\n${RUN_OF_THE_SURVIVORS}\n`,
+      `${countsOf([0, 0, 1, 1].map(countOfMutants.of))}The mutants that need an act:\n${placeOf(other)}\n${RUN_OF_THE_SURVIVORS}\n`,
     );
   });
 }
@@ -431,7 +437,9 @@ test("a survivor whose place holds the code of a mutant that stays stays as a kn
     ],
   );
   assert.ok(
-    linesAfterStryker(check.stdout).startsWith(countsOf([0, 0, 1, 0])),
+    linesAfterStryker(check.stdout).startsWith(
+      countsOf([0, 0, 1, 0].map(countOfMutants.of)),
+    ),
     check.stdout,
   );
 });
@@ -456,7 +464,7 @@ test("after a run of the whole file a mutant that stays and that no survivor mat
   ]);
   assert.equal(
     linesAfterStryker(check.stdout),
-    `${countsOf([1, 0, 0, 1])}The mutants that stay and that no survivor matched:\nscripts/a.ts: ${JSON.stringify(ENCODING.code)} (S-1)\n`,
+    `${countsOf([1, 0, 0, 1].map(countOfMutants.of))}The mutants that stay and that no survivor matched:\nscripts/a.ts: ${JSON.stringify(ENCODING.code)} (S-1)\n`,
   );
 });
 
@@ -465,7 +473,9 @@ test("a part that the report does not hold reads as a run without mutants", () =
   writeFilesIn(root, { [PATH_OF_THE_REPORT]: reportWith({}) });
   const check = checkIn(root, ["--mutate", "scripts/a.ts"]);
   assert.ok(
-    linesAfterStryker(check.stdout).startsWith(countsOf([0, 0, 0, 1])),
+    linesAfterStryker(check.stdout).startsWith(
+      countsOf([0, 0, 0, 1].map(countOfMutants.of)),
+    ),
     check.stdout,
   );
 });
@@ -486,7 +496,9 @@ test("a part is read from its own file of a report that holds the file of anothe
   });
   const check = checkIn(root, ["--mutate", "scripts/a.ts"]);
   assert.ok(
-    linesAfterStryker(check.stdout).startsWith(countsOf([1, 0, 0, 0])),
+    linesAfterStryker(check.stdout).startsWith(
+      countsOf([1, 0, 0, 0].map(countOfMutants.of)),
+    ),
     check.stdout,
   );
 });
@@ -506,7 +518,9 @@ test("after a run on the lines of the branch a mutant that stays outside those l
   const check = checkIn(root, ["--mutate", "scripts/a.ts"]);
   assert.match(check.argumentsOfStryker().join(" "), / scripts\/a\.ts:4-4 /);
   assert.ok(
-    linesAfterStryker(check.stdout).startsWith(countsOf([0, 0, 0, 1])),
+    linesAfterStryker(check.stdout).startsWith(
+      countsOf([0, 0, 0, 1].map(countOfMutants.of)),
+    ),
     check.stdout,
   );
   assert.doesNotMatch(check.stdout, /no survivor matched/);

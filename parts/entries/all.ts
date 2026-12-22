@@ -160,6 +160,16 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/kinds-of-numbers.ts",
+    layer: "L",
+    summary:
+      "Makes the kinds of the numbers that code-checks alone uses: a count of processes, cores, a percent, the number of an entry, a column, the id of a node and a count of paths.",
+    owns: ["scripts/kinds-of-numbers.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/ledger-of-a-test.ts",
     layer: "H",
     summary:
@@ -311,6 +321,16 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/moves-of-a-place.ts",
+    layer: "L",
+    summary:
+      "Gives the place after the last item of a list, after a passed text or list and after one item, and the text between two places.",
+    owns: ["scripts/moves-of-a-place.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/mutants-alone.ts",
     layer: "L",
     summary:
@@ -328,6 +348,21 @@ export const entries = [
     owns: ["scripts/mutate-arguments.test.ts"],
     waits: [],
     stays: [{ code: 'token.kind === "option"', kind: "S-2" }],
+    from: [],
+  },
+  {
+    path: "scripts/mutate-model.ts",
+    layer: "E",
+    summary:
+      "The command mutate:models, which reads a Quint model, runs its tests on each mutant of a junct, and prints the mutants that survived and the counts of the mutants.",
+    owns: ["scripts/mutate-model.test.ts"],
+    waits: [
+      {
+        on: "the end of each Quint that it starts",
+        bound: "none of time; quint ends when the model is read or tested",
+      },
+    ],
+    stays: [],
     from: [],
   },
   {
@@ -543,6 +578,21 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/room-ledger.ts",
+    layer: "L",
+    summary:
+      "Adds the entry of a command that asks for room to a ledger, looks whether it has room, writes its start when it has, and removes the entry of a command that leaves and those of processes that are gone.",
+    owns: ["scripts/room-ledger.test.ts"],
+    waits: [
+      {
+        on: "the lock of the ledger, which lockf holds, or flock on Linux",
+        bound: "none of time; a stop of the waits ends the wait at once",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/room-lines.ts",
     layer: "L",
     summary:
@@ -566,6 +616,36 @@ export const entries = [
       {
         on: "the end of the program that holds the lock, after its input was ended",
         bound: "none of time; the program ends when its input ends",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/room-processes.ts",
+    layer: "L",
+    summary:
+      "Asks ps for the start of each process that runs, gives the start of this process, and tells whether the process of an entry still runs.",
+    owns: ["scripts/room-processes.test.ts"],
+    waits: [
+      {
+        on: "the end of ps",
+        bound: "none of time; ps answers from the machine",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/room-readings.ts",
+    layer: "L",
+    summary:
+      "Gives the busy cores between two readings of the times of the cores, the free memory of the machine in percent, and the seconds of a first measure.",
+    owns: ["scripts/room-readings.test.ts"],
+    waits: [
+      {
+        on: "the end of sysctl",
+        bound: "none of time; sysctl answers from the machine",
       },
     ],
     stays: [],
@@ -628,6 +708,16 @@ export const entries = [
     owns: ["scripts/rust-text.test.ts"],
     waits: [],
     stays: [{ code: "endOfTheLevelFrom(code, from, [])", kind: "S-5" }],
+    from: [],
+  },
+  {
+    path: "scripts/schemas-of-numbers.ts",
+    layer: "L",
+    summary:
+      "Gives the schemas that read the numbers of the settings, the entries and the reports of code-checks, each into its kind.",
+    owns: ["scripts/schemas-of-numbers.test.ts"],
+    waits: [],
+    stays: [],
     from: [],
   },
   {
@@ -733,7 +823,7 @@ export const entries = [
         bound: "none of time; a signal is passed on to the command",
       },
     ],
-    stays: [{ code: "Date.now() >= end", kind: "S-4" }],
+    stays: [{ code: "left <= 0", kind: "S-4" }],
     from: [],
   },
   {

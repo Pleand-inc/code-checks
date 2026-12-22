@@ -10,10 +10,12 @@ import type {
   FileOfAReport,
   MutantOfAReport,
 } from "code-checks/scripts/mutation-survivors";
+import { plain } from "code-checks/values/kind";
+import { type Place, place } from "code-checks/values/places";
 
 interface Span {
-  start: number;
-  end: number;
+  start: Place;
+  end: Place;
 }
 
 interface Row {
@@ -32,11 +34,11 @@ function offsetIn(
   source: string,
   { line, column }: MutantOfAReport["location"]["start"],
 ) {
-  const linesBefore = source.split("\n").slice(0, line - 1);
-  return (
+  const linesBefore = source.split("\n").slice(0, plain(line) - 1);
+  return place.of(
     linesBefore.reduce((offset, text) => offset + text.length + 1, 0) +
-    column -
-    1
+      plain(column) -
+      1,
   );
 }
 
@@ -52,7 +54,15 @@ function placedStaysIn(source: string, stays: Stay[]) {
     const start = source.indexOf(stay.code);
     return start === -1
       ? []
-      : [{ stay, span: { start, end: start + stay.code.length } }];
+      : [
+          {
+            stay,
+            span: {
+              start: place.of(start),
+              end: place.of(start + stay.code.length),
+            },
+          },
+        ];
   });
 }
 
@@ -83,18 +93,19 @@ function factOf(
   } satisfies Mutant;
 }
 
-function endOfTheLineAt(source: string, offset: number) {
-  const end = source.indexOf("\n", offset);
+function endOfTheLineAt(source: string, offset: Place) {
+  const end = source.indexOf("\n", plain(offset));
   return end === -1 ? source.length : end;
 }
 
 function linesOfAMutant(source: string, span: Span, replacement: string) {
-  const first = source.lastIndexOf("\n", span.start - 1) + 1;
+  const start = plain(span.start);
+  const first = source.lastIndexOf("\n", start - 1) + 1;
   const last = endOfTheLineAt(source, span.end);
   const mutated =
-    source.slice(first, span.start) +
+    source.slice(first, start) +
     replacement +
-    source.slice(span.end, last);
+    source.slice(plain(span.end), last);
   return [
     ...source
       .slice(first, last)
@@ -127,7 +138,7 @@ export function rowsOf(entry: Entry, file: FileOfAReport, kinds: Kind[]) {
 
 function placeOf(entry: Entry, mutant: MutantOfAReport) {
   const { line, column } = mutant.location.start;
-  return `${entry.path}:${line}:${column} ${mutant.status} ${mutant.mutatorName}` as const;
+  return `${entry.path}:${plain(line)}:${plain(column)} ${mutant.status} ${mutant.mutatorName}` as const;
 }
 
 function waitsOf(entry: Entry) {

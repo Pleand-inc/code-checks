@@ -12,6 +12,8 @@ import {
   repositoryOfGitWith,
   writeFilesIn,
 } from "code-checks/scripts/repository-of-a-test";
+import { plain } from "code-checks/values/kind";
+import { type Line, line } from "code-checks/values/places";
 
 const script = fileURLToPath(new URL("lint-rust.ts", import.meta.url));
 
@@ -99,8 +101,8 @@ function faultsOf(folder: string) {
   return { status, reported };
 }
 
-function linesOf(file: string, lines: number[]) {
-  return lines.map((line) => `${file}:${line}`).toSorted();
+function linesOf(file: string, lines: Line[]) {
+  return lines.map((reported) => `${file}:${plain(reported)}`).toSorted();
 }
 
 test("prints nothing and exits with 0 on a crate without a fault, which has no dependency, no table of lints and no settings file", () => {
@@ -368,7 +370,7 @@ function linesOfTheForms(isReported: (name: string) => boolean) {
   return linesOf(
     "src/main.rs",
     NAMES_OF_THE_FORMS.flatMap((name, index) =>
-      isReported(name) ? [index + 1] : [],
+      isReported(name) ? [line.of(index + 1)] : [],
     ),
   );
 }
@@ -462,7 +464,7 @@ test("reports dbg!, todo!, as and a dropped result in a test", () => {
         "}",
       ),
     ).reported,
-    linesOf("src/main.rs", [23, 24, 25, 26]),
+    linesOf("src/main.rs", [23, 24, 25, 26].map(line.of)),
   );
 });
 
@@ -506,7 +508,7 @@ test("reports a function of four parameters and a method of a receiver and three
         "}",
       ),
     ).reported,
-    linesOf("src/main.rs", [8, 13]),
+    linesOf("src/main.rs", [8, 13].map(line.of)),
   );
 });
 
@@ -562,7 +564,7 @@ test("reports each use of a shared owner, of a failure without its kinds and of 
     ).reported,
     linesOf(
       "src/lib.rs",
-      USES_OF_A_REFUSED_TYPE.map((_use, index) => index + 1),
+      USES_OF_A_REFUSED_TYPE.map((_use, index) => line.of(index + 1)),
     ),
   );
 });
@@ -584,7 +586,7 @@ test("reports a fault of the group pedantic: a condition that is negated before 
         "}",
       ),
     ).reported,
-    linesOf("src/main.rs", [1, 6]),
+    linesOf("src/main.rs", [1, 6].map(line.of)),
   );
 });
 

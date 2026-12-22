@@ -12,6 +12,8 @@ import type {
   Body,
 } from "code-checks/scripts/terraform-reading";
 import type { Resources } from "code-checks/scripts/terraform-resources";
+import { plain } from "code-checks/values/kind";
+import type { Line } from "code-checks/values/places";
 
 export interface FileOfTerraform {
   path: string;
@@ -19,7 +21,7 @@ export interface FileOfTerraform {
 }
 
 interface Found {
-  line: number;
+  line: Line;
   form: string;
 }
 
@@ -275,9 +277,10 @@ export function refusedFormsOfTerraform(
   ]
     .toSorted(
       (one, other) =>
-        one.path.localeCompare(other.path) || one.line - other.line,
+        one.path.localeCompare(other.path) ||
+        plain(one.line) - plain(other.line),
     )
-    .map(({ path, line, form }) => `${path}:${line}: ${form}` as const);
+    .map(({ path, line, form }) => `${path}:${plain(line)}: ${form}` as const);
   return blocksOfTheRoot.length === 0
     ? [...faults, NO_VERSION_OF_TERRAFORM]
     : faults;

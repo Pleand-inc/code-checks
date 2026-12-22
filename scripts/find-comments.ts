@@ -7,6 +7,7 @@ import {
   commentLineNumbers,
   syntaxOf,
 } from "code-checks/scripts/comment-lines";
+import { plain } from "code-checks/values/kind";
 
 const GENERATED_FILES = ["pnpm-lock.yaml", ".terraform.lock.hcl"];
 
@@ -42,7 +43,7 @@ function commentsOf(file: string) {
     return [];
   }
   return commentLineNumbers(syntax, readFileSync(path, "utf8")).map(
-    (lineNumber) => `${file}:${lineNumber}` as const,
+    (line) => `${file}:${plain(line)}` as const,
   );
 }
 

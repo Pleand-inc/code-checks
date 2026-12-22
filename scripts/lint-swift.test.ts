@@ -430,7 +430,7 @@ test("the settings of the formatter hold their version and each rule of the defa
   });
   assert.deepEqual(
     z
-      .strictObject({ version: z.number(), rules: rulesForm })
+      .strictObject({ version: z.literal(1), rules: rulesForm })
       .parse(JSON.parse(readFileSync(settings, "utf8"))),
     {
       version: 1,

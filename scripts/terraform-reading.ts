@@ -1,3 +1,17 @@
+import {
+  endOf,
+  nextPlace,
+  textBetween,
+} from "code-checks/scripts/moves-of-a-place";
+import { plain } from "code-checks/values/kind";
+import {
+  at,
+  type Line,
+  line,
+  type Place,
+  place,
+} from "code-checks/values/places";
+
 const SPACE = /[ \t\r]*/y;
 const LINE_COMMENT = /(?:#|\/\/)[^\n]*/y;
 const NAME = String.raw`[\p{ID_Start}_][\p{ID_Continue}\-]*`;
@@ -19,24 +33,26 @@ const CLOSING = [")", "]", "}"];
 
 interface Piece {
   kind: "comment" | "word" | "string" | "heredoc" | "symbol";
-  start: number;
-  end: number;
+  start: Place;
+  end: Place;
   literal?: string;
 }
 
-function startOfTheNextPiece(text: string, from: number) {
-  SPACE.lastIndex = from;
+function startOfTheNextPiece(text: string, from: Place) {
+  SPACE.lastIndex = plain(from);
   SPACE.exec(text);
-  return SPACE.lastIndex;
+  return place.of(SPACE.lastIndex);
 }
 
-function endOfACommentAt(text: string, start: number) {
-  if (text.startsWith("/*", start)) {
-    const end = text.indexOf("*/", start + 2);
-    return end === -1 ? text.length : end + 2;
+function endOfACommentAt(text: string, start: Place) {
+  if (text.startsWith("/*", plain(start))) {
+    const end = text.indexOf("*/", plain(start) + 2);
+    return end === -1 ? endOf(text) : place.of(end + 2);
   }
-  LINE_COMMENT.lastIndex = start;
-  return LINE_COMMENT.exec(text) === null ? undefined : LINE_COMMENT.lastIndex;
+  LINE_COMMENT.lastIndex = plain(start);
+  return LINE_COMMENT.exec(text) === null
+    ? undefined
+    : place.of(LINE_COMMENT.lastIndex);
 }
 
 function endOfATemplate(text: string, edges: RegExp, pieces: Piece[]) {
@@ -44,32 +60,35 @@ function endOfATemplate(text: string, edges: RegExp, pieces: Piece[]) {
   for (;;) {
     const edge = edges.exec(text);
     if (edge === null) {
-      return { end: text.length, interpolated };
+      return { end: endOf(text), interpolated };
     }
+    const after = place.of(edges.lastIndex);
     if (OPENERS_OF_CODE.includes(edge[0])) {
       interpolated = true;
-      edges.lastIndex = endOfTheCodeFrom(text, edges.lastIndex, pieces);
+      edges.lastIndex = plain(endOfTheCodeFrom(text, after, pieces));
     } else if (!ESCAPE.test(edge[0])) {
-      return { end: edges.lastIndex, interpolated };
+      return { end: after, interpolated };
     }
   }
 }
 
-function endOfAQuotedTemplateAt(text: string, start: number, pieces: Piece[]) {
+function endOfAQuotedTemplateAt(text: string, start: Place, pieces: Piece[]) {
   const edges = new RegExp(EDGES_OF_A_QUOTED_TEMPLATE, "g");
-  edges.lastIndex = start + 1;
+  edges.lastIndex = plain(start) + 1;
   const { end, interpolated } = endOfATemplate(text, edges, pieces);
   pieces.push({
     kind: "string",
     start,
     end,
-    literal: interpolated ? undefined : text.slice(start + 1, end - 1),
+    literal: interpolated
+      ? undefined
+      : text.slice(plain(start) + 1, plain(end) - 1),
   });
   return end;
 }
 
-function endOfAHeredocAt(text: string, start: number, pieces: Piece[]) {
-  OPENER_OF_A_HEREDOC.lastIndex = start;
+function endOfAHeredocAt(text: string, start: Place, pieces: Piece[]) {
+  OPENER_OF_A_HEREDOC.lastIndex = plain(start);
   const opener = OPENER_OF_A_HEREDOC.exec(text);
   if (opener === null) {
     return undefined;
@@ -84,12 +103,12 @@ function endOfAHeredocAt(text: string, start: number, pieces: Piece[]) {
   return end;
 }
 
-function endOfAWordAt(text: string, start: number) {
-  WORD.lastIndex = start;
-  return WORD.exec(text) === null ? undefined : WORD.lastIndex;
+function endOfAWordAt(text: string, start: Place) {
+  WORD.lastIndex = plain(start);
+  return WORD.exec(text) === null ? undefined : place.of(WORD.lastIndex);
 }
 
-function pieceAt(text: string, start: number) {
+function pieceAt(text: string, start: Place) {
   const endOfAComment = endOfACommentAt(text, start);
   if (endOfAComment !== undefined) {
     return { kind: "comment", start, end: endOfAComment } as const;
@@ -98,11 +117,11 @@ function pieceAt(text: string, start: number) {
   if (endOfAWord !== undefined) {
     return { kind: "word", start, end: endOfAWord } as const;
   }
-  return { kind: "symbol", start, end: start + 1 } as const;
+  return { kind: "symbol", start, end: nextPlace(start) } as const;
 }
 
-function endOfThePieceAt(text: string, start: number, pieces: Piece[]) {
-  if (text[start] === '"') {
+function endOfThePieceAt(text: string, start: Place, pieces: Piece[]) {
+  if (text.startsWith('"', plain(start))) {
     return endOfAQuotedTemplateAt(text, start, pieces);
   }
   const endOfAHeredoc = endOfAHeredocAt(text, start, pieces);
@@ -118,29 +137,29 @@ function stepOfDepth(text: string) {
   return Number(OPENING.includes(text)) - Number(CLOSING.includes(text));
 }
 
-function endOfTheCodeFrom(text: string, from: number, pieces: Piece[]) {
+function endOfTheCodeFrom(text: string, from: Place, pieces: Piece[]) {
   let depth = 0;
   let start = startOfTheNextPiece(text, from);
-  while (start < text.length) {
+  while (start < endOf(text)) {
     const end = endOfThePieceAt(text, start, pieces);
-    depth += stepOfDepth(text[start]);
+    depth += stepOfDepth(text.charAt(plain(start)));
     if (depth < 0) {
       return end;
     }
     start = startOfTheNextPiece(text, end);
   }
-  return text.length;
+  return endOf(text);
 }
 
 function piecesOf(text: string) {
   const pieces = new Array<Piece>();
-  let end = 0;
-  while (end < text.length) {
+  let end = place.of(0);
+  while (end < endOf(text)) {
     end = endOfTheCodeFrom(text, end, pieces);
   }
-  let endOfTheLastOuterPiece = 0;
+  let endOfTheLastOuterPiece = place.of(0);
   return pieces
-    .toSorted((one, other) => one.start - other.start)
+    .toSorted((one, other) => plain(one.start) - plain(other.start))
     .map((piece) => {
       const inner = piece.start < endOfTheLastOuterPiece;
       if (!inner) {
@@ -151,12 +170,16 @@ function piecesOf(text: string) {
 }
 
 function tokensOf(text: string) {
-  let line = 1;
-  let read = 0;
+  let linesRead = 1;
+  let read = place.of(0);
   return piecesOf(text).map((piece) => {
-    line += text.slice(read, piece.start).split("\n").length - 1;
+    linesRead += textBetween(text, read, piece.start).split("\n").length - 1;
     read = piece.start;
-    return { ...piece, text: text.slice(piece.start, piece.end), line };
+    return {
+      ...piece,
+      text: textBetween(text, piece.start, piece.end),
+      line: line.of(linesRead),
+    };
   });
 }
 
@@ -165,13 +188,13 @@ export type Token = ReturnType<typeof tokensOf>[number];
 export function commentLinesOfTerraform(text: string) {
   const lines = tokensOf(text)
     .filter(({ kind }) => kind === "comment")
-    .map(({ line }) => line);
+    .map((token) => token.line);
   return Array.from(new Set(lines));
 }
 
 export interface Argument {
   name: string;
-  line: number;
+  line: Line;
   value: Token[];
 }
 
@@ -183,23 +206,23 @@ export interface Body {
 export interface Block extends Body {
   type: string;
   labels: string[];
-  line: number;
+  line: Line;
 }
 
 const ENDS_OF_A_VALUE = ["\n", "}"];
 const ENDS_OF_AN_ITEM = ["\n", "}", ","];
 const SIGNS_OF_AN_ITEM = ["=", ":"];
 
-function endOfAValueFrom(tokens: Token[], from: number, ends: string[]) {
+function endOfAValueFrom(tokens: Token[], from: Place, ends: string[]) {
   let depth = 0;
-  for (let index = from; index < tokens.length; index += 1) {
+  for (let index = plain(from); index < tokens.length; index += 1) {
     const token = tokens[index];
     if (depth <= 0 && ends.includes(token.text)) {
-      return index;
+      return place.of(index);
     }
     depth += stepOfDepth(token.text);
   }
-  return tokens.length;
+  return endOf(tokens);
 }
 
 function isALabel(token: Token) {
@@ -210,51 +233,54 @@ function textOfALabel(token: Token) {
   return token.literal ?? token.text;
 }
 
-function endOfABodyFrom(tokens: Token[], from: number, body: Body) {
-  let index = from;
-  while (index < tokens.length) {
-    if (tokens[index].text === "}") {
-      return index + 1;
+function endOfABodyFrom(tokens: Token[], from: Place, body: Body) {
+  let where = from;
+  while (where < endOf(tokens)) {
+    if (at(tokens, where).text === "}") {
+      return nextPlace(where);
     }
-    index = endOfAnItemAt(tokens, index, body);
+    where = endOfAnItemAt(tokens, where, body);
   }
-  return index;
+  return where;
 }
 
-function endOfAnArgumentAt(tokens: Token[], start: number, body: Body) {
-  const end = endOfAValueFrom(tokens, start + 2, ENDS_OF_A_VALUE);
+function endOfAnArgumentAt(tokens: Token[], start: Place, body: Body) {
+  const startOfTheValue = nextPlace(nextPlace(start));
+  const end = endOfAValueFrom(tokens, startOfTheValue, ENDS_OF_A_VALUE);
+  const name = at(tokens, start);
   body.arguments.push({
-    name: tokens[start].text,
-    line: tokens[start].line,
-    value: tokens.slice(start + 2, end),
+    name: name.text,
+    line: name.line,
+    value: tokens.slice(plain(startOfTheValue), plain(end)),
   });
   return end;
 }
 
-function endOfAnItemAt(tokens: Token[], start: number, body: Body) {
-  const token = tokens[start];
+function endOfAnItemAt(tokens: Token[], start: Place, body: Body) {
+  const token = at(tokens, start);
+  const after = nextPlace(start);
   if (token.kind !== "word") {
-    return start + 1;
+    return after;
   }
-  if (tokens[start + 1]?.text === "=") {
+  if (at(tokens, after)?.text === "=") {
     return endOfAnArgumentAt(tokens, start, body);
   }
-  let open = start + 1;
-  while (open < tokens.length && isALabel(tokens[open])) {
-    open += 1;
+  let open = after;
+  while (open < endOf(tokens) && isALabel(at(tokens, open))) {
+    open = nextPlace(open);
   }
-  if (tokens[open]?.text !== "{") {
-    return start + 1;
+  if (at(tokens, open)?.text !== "{") {
+    return after;
   }
   const block = {
     type: token.text,
-    labels: tokens.slice(start + 1, open).map(textOfALabel),
+    labels: tokens.slice(plain(after), plain(open)).map(textOfALabel),
     line: token.line,
     arguments: [],
     blocks: [],
   } satisfies Block;
   body.blocks.push(block);
-  return endOfABodyFrom(tokens, open + 1, block);
+  return endOfABodyFrom(tokens, nextPlace(open), block);
 }
 
 export function bodyOfTerraform(text: string) {
@@ -265,8 +291,8 @@ export function bodyOfTerraform(text: string) {
     arguments: new Array<Argument>(),
     blocks: new Array<Block>(),
   } satisfies Body;
-  let end = 0;
-  while (end < code.length) {
+  let end = place.of(0);
+  while (end < endOf(code)) {
     end = endOfABodyFrom(code, end, body);
   }
   return body;
@@ -285,13 +311,14 @@ export function entriesOfAnObject(value: Token[]) {
   while (index < value.length) {
     const key = value[index];
     if (isALabel(key) && isTheSignOfAnItem(value[index + 1])) {
-      const end = endOfAValueFrom(value, index + 2, ENDS_OF_AN_ITEM);
+      const start = place.of(index + 2);
+      const end = endOfAValueFrom(value, start, ENDS_OF_AN_ITEM);
       entries.push({
         name: textOfALabel(key),
         line: key.line,
-        value: value.slice(index + 2, end),
+        value: value.slice(plain(start), plain(end)),
       });
-      index = end;
+      index = plain(end);
     } else {
       index += 1;
     }

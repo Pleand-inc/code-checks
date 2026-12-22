@@ -2,13 +2,23 @@ import { existsSync, readFileSync } from "node:fs";
 import { availableParallelism, homedir } from "node:os";
 import { join } from "node:path";
 
+import {
+  countOfProcesses,
+  percent,
+} from "code-checks/scripts/kinds-of-numbers";
+import {
+  countOfProcessesFromOne,
+  percentUpTo100,
+  secondsOverZero,
+} from "code-checks/scripts/schemas-of-numbers";
+import { minutes, seconds } from "code-checks/values/time";
 import * as z from "zod";
 
 const WHOLE_NUMBER_OVER_ZERO = /^[1-9]\d*$/;
 
 const NUMBER_WITHOUT_A_SIGN = /^\d+(?:\.\d+)?$/;
 
-const MINUTES_OF_A_WAIT = 60;
+const LENGTH_OF_A_WAIT = minutes.of(60);
 
 const valueOfAVariable = z
   .string()
@@ -23,6 +33,8 @@ const variablesOfARun = z.object({
       .string()
       .regex(WHOLE_NUMBER_OVER_ZERO, "is not a whole number over 0")
       .transform(Number)
+      .refine(countOfProcesses.is, "is not a whole number over 0")
+      .transform(countOfProcesses.of)
       .optional(),
   ),
   MACHINE_ROOM_WAIT_MINUTES: valueOfAVariable.pipe(
@@ -30,15 +42,21 @@ const variablesOfARun = z.object({
       .string()
       .regex(NUMBER_WITHOUT_A_SIGN, "is not a number over 0")
       .transform(Number)
-      .refine((minutes) => minutes > 0, "is not a number over 0")
-      .default(MINUTES_OF_A_WAIT),
+      .refine(
+        (length) => minutes.is(length) && length > 0,
+        "is not a number over 0",
+      )
+      .transform(minutes.of)
+      .default(LENGTH_OF_A_WAIT),
   ),
 });
 
 const settingsOfALedger = z.object({
-  limit: z.int().positive().default(availableParallelism()),
-  memoryFloor: z.number().min(0).max(100).default(30),
-  secondsBetweenLooks: z.number().positive().default(5),
+  limit: countOfProcessesFromOne.default(
+    countOfProcesses.of(availableParallelism()),
+  ),
+  memoryFloor: percentUpTo100.default(percent.of(30)),
+  secondsBetweenLooks: secondsOverZero.default(seconds.of(5)),
 });
 
 export type Settings = z.infer<typeof settingsOfALedger>;
@@ -47,7 +65,8 @@ export function countIn(word: string | undefined) {
   if (word === undefined || !WHOLE_NUMBER_OVER_ZERO.test(word)) {
     return undefined;
   }
-  return Number(word);
+  const count = Number(word);
+  return countOfProcesses.is(count) ? countOfProcesses.of(count) : undefined;
 }
 
 export const STATUS_OF_A_REFUSAL = 2;

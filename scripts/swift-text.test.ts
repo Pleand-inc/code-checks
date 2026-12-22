@@ -5,6 +5,7 @@ import {
   commentLinesOfSwift,
   refusedFormsOfSwift,
 } from "code-checks/scripts/swift-text";
+import { plain } from "code-checks/values/kind";
 
 function text(...lines: string[]) {
   return lines.join("\n");
@@ -12,7 +13,7 @@ function text(...lines: string[]) {
 
 function formsOf(...lines: string[]) {
   return refusedFormsOfSwift(text(...lines), "helper.swift").map(
-    ({ line, form }) => `${line} ${form}`,
+    ({ line, form }) => `${plain(line)} ${form}`,
   );
 }
 

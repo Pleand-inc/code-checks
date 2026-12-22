@@ -13,7 +13,7 @@
   "scripts": {
     "prepare": "husky",
     "typecheck": "tsrs --noEmit",
-    "lint": "oxlint --deny-warnings --config oxlintrc.json",
+    "lint": "oxlint --deny-warnings --config oxlintrc.own.json",
     "format": "oxfmt --config oxfmtrc.json",
     "format:check": "oxfmt --check --config oxfmtrc.json",
     "comments:check": "node scripts/find-comments.ts",

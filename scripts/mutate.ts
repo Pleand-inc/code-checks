@@ -59,6 +59,8 @@ import {
   filesOfPatterns,
   isATestFile,
 } from "code-checks/scripts/tests-of-files";
+import { plain } from "code-checks/values/kind";
+import { type ExitStatus, exitStatus } from "code-checks/values/processes";
 
 const SIGNALS_PASSED_ON = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
@@ -284,7 +286,7 @@ function messageOf(error: unknown) {
 }
 
 function statusOfStryker(wordsOfTheRun: string[]) {
-  return new Promise<number>((resolve, reject) => {
+  return new Promise<ExitStatus>((resolve, reject) => {
     const stryker = spawn(
       join(codeChecks, "node_modules", ".bin", "stryker"),
       ["run", ...wordsOfTheRun],
@@ -306,7 +308,7 @@ function statusOfStryker(wordsOfTheRun: string[]) {
     });
     stryker.on("exit", (status) => {
       stopPassingOn();
-      resolve(status ?? 1);
+      resolve(exitStatus.of(status ?? 1));
     });
   });
 }
@@ -360,8 +362,8 @@ async function reportsAfterTheRunAlone(
     command,
   ]);
   try {
-    if (status !== 0) {
-      process.exitCode = status;
+    if (plain(status) !== 0) {
+      process.exitCode = plain(status);
       return undefined;
     }
     return reportsWithTheRunAlone(first);
@@ -386,8 +388,8 @@ async function runTheParts(
       "--commandRunner.command",
       run.command,
     ]);
-    if (status !== 0) {
-      process.exitCode = status;
+    if (plain(status) !== 0) {
+      process.exitCode = plain(status);
       return;
     }
     const judged = await reportsAfterTheRunAlone(
