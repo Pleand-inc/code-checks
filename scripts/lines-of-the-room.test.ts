@@ -33,6 +33,8 @@ import {
   untilItWaits,
   untilItWaitsForTheLock,
 } from "code-checks/scripts/room-script-of-a-test";
+import { plain } from "code-checks/values/kind";
+import { type Days, days } from "code-checks/values/places";
 import * as z from "zod";
 
 const script = join(import.meta.dirname, "when-the-machine-has-room.ts");
@@ -70,8 +72,8 @@ const lineOfAWait = z.object({
 
 afterEach(endEveryScriptThatRuns);
 
-function dayBeforeToday(days: number) {
-  return new Date(Date.now() - days * MILLISECONDS_IN_A_DAY)
+function dayBeforeToday(passed: Days) {
+  return new Date(Date.now() - plain(passed) * MILLISECONDS_IN_A_DAY)
     .toISOString()
     .split("T")[0];
 }
@@ -103,7 +105,7 @@ function ledgerThatTakesNoLine() {
 }
 
 function fileOfTodayIn(ledger: string) {
-  return join(ledger, "ended", `${dayBeforeToday(0)}.jsonl`);
+  return join(ledger, "ended", `${dayBeforeToday(days.of(0))}.jsonl`);
 }
 
 test("a command of a session that waited and ran leaves one line with its session and the times at which it asked, started and ended, in that order, with the wait before the start", async () => {
@@ -191,7 +193,10 @@ test("a command of a session that SIGKILL ended leaves one line with the time of
 test("commands of sessions that end at the same moment beside an old file leave a whole line each, end with their own status and print nothing of the old file", async () => {
   const ledger = ledgerWithRoom();
   mkdirSync(join(ledger, "ended"));
-  writeFileSync(join(ledger, "ended", `${dayBeforeToday(32)}.jsonl`), "");
+  writeFileSync(
+    join(ledger, "ended", `${dayBeforeToday(days.of(32))}.jsonl`),
+    "",
+  );
   const sessions = Array.from({ length: 8 }, (_, at) => `s-${at}`);
   const runs = sessions.map((session) =>
     startThrough(["1", "--", ...shell("exit 3")], {
@@ -331,7 +336,7 @@ test("a line that cannot be added after a wait without room leaves the status 75
 test("while another program holds the lock of the ledger, the line of a command that ended is added and an old file is removed", async (context) => {
   const ledger = ledgerWithRoom();
   mkdirSync(join(ledger, "ended"));
-  const old = join(ledger, "ended", `${dayBeforeToday(40)}.jsonl`);
+  const old = join(ledger, "ended", `${dayBeforeToday(days.of(40))}.jsonl`);
   writeFileSync(old, "");
   const go = join(folderOfATest("go"), "go");
   const run = startThrough(
@@ -363,7 +368,7 @@ test("while another program holds the lock of the ledger, the line of a command 
 
 test("an old file that cannot be removed leaves the status of the command as it is, and nothing is printed of it", () => {
   const ledger = ledgerWithRoom();
-  mkdirSync(join(ledger, "ended", `${dayBeforeToday(32)}.jsonl`), {
+  mkdirSync(join(ledger, "ended", `${dayBeforeToday(days.of(32))}.jsonl`), {
     recursive: true,
   });
   const run = runThrough(

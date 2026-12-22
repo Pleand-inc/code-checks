@@ -12,6 +12,10 @@ import { afterEach, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 
 import {
+  countOfProcesses,
+  entryNumber,
+} from "code-checks/scripts/kinds-of-numbers";
+import {
   entryOfThisProcessWith,
   folderOfATest,
   ledgerWith,
@@ -44,6 +48,7 @@ import {
   untilItWaitsForTheLock,
   WRITES_THE_FILE_OF_ITS_WORD,
 } from "code-checks/scripts/room-script-of-a-test";
+import { processId } from "code-checks/values/processes";
 
 const script = join(import.meta.dirname, "when-the-machine-has-room.ts");
 
@@ -119,6 +124,11 @@ const WORDS_THAT_ARE_REFUSED = {
     "--",
     ...shell(WRITES_THE_FILE_OF_ITS_WORD, file),
   ],
+  "a count that is read as infinite": (file: string) => [
+    "9".repeat(309),
+    "--",
+    ...shell(WRITES_THE_FILE_OF_ITS_WORD, file),
+  ],
 };
 
 for (const [what, wordsWith] of Object.entries(WORDS_THAT_ARE_REFUSED)) {
@@ -170,8 +180,8 @@ test("a count that is the limit is not refused", () => {
   });
   writeFileOfALedger(
     ledger,
-    1,
-    entryOfThisProcessWith({ processes: 1, started: "2026-12-08T09:03:00Z" }),
+    entryNumber.of(1),
+    entryOfThisProcessWith({ started: "2026-12-08T09:03:00Z" }),
   );
   const run = runThrough(
     ["12", "--", ...shell(PRINTS_ONE_LINE)],
@@ -180,8 +190,12 @@ test("a count that is the limit is not refused", () => {
   assert.equal(run.status, STATUS_WITHOUT_ROOM);
 });
 
-for (const minutes of ["soon", "0"]) {
-  test(`the minutes ${minutes} are refused with the name of the variable, and nothing is started and no entry is left`, () => {
+for (const [said, minutes] of Object.entries({
+  soon: "soon",
+  0: "0",
+  "that are read as infinite": "9".repeat(309),
+})) {
+  test(`the minutes ${said} are refused with the name of the variable, and nothing is started and no entry is left`, () => {
     const ledger = ledgerWithRoom();
     const file = fileThatACommandWrites();
     const run = runThrough(
@@ -331,7 +345,7 @@ for (const signal of SIGNALS_PASSED_ON) {
     assert.deepEqual(
       {
         status: await run.closed,
-        commandIsRunning: isRunning(Number(run.printed.stdout)),
+        commandIsRunning: isRunning(processId.of(Number(run.printed.stdout))),
         entries: numbersIn(ledger),
       },
       { status: 1, commandIsRunning: false, entries: [] },
@@ -375,7 +389,7 @@ for (const signal of SIGNALS_PASSED_ON) {
         ...SETTINGS_THAT_THE_MACHINE_DOES_NOT_REACH,
         secondsBetweenLooks: 60,
       }),
-      800,
+      countOfProcesses.of(800),
     );
     const file = fileThatACommandWrites();
     const run = startThrough(
@@ -536,16 +550,33 @@ test("a script inside a command that holds its count runs its command without a 
   );
 });
 
-test("a held count that is not a count is refused with the name of the variable", () => {
+function runInsideACommandThatHolds(held: string) {
+  const ledger = ledgerWithRoom();
   const run = runThrough(
     ["4", "--", ...shell(PRINTS_ONE_LINE)],
-    environmentOf(ledgerWithRoom(), { MACHINE_ROOM_HELD: "all" }),
+    environmentOf(ledger, { MACHINE_ROOM_HELD: held }),
   );
-  assert.deepEqual(run, {
+  return { run, entries: numbersIn(ledger) };
+}
+
+const REFUSAL_OF_A_HELD_COUNT = {
+  run: {
     status: 2,
     stdout: "",
     stderr: "MACHINE_ROOM_HELD is not a whole number over 0\n",
-  });
+  },
+  entries: [],
+};
+
+test("a held count that is not a count is refused with the name of the variable", () => {
+  assert.deepEqual(runInsideACommandThatHolds("all"), REFUSAL_OF_A_HELD_COUNT);
+});
+
+test("a held count that is read as infinite is refused with the name of the variable, and no entry is left", () => {
+  assert.deepEqual(
+    runInsideACommandThatHolds("9".repeat(309)),
+    REFUSAL_OF_A_HELD_COUNT,
+  );
 });
 
 test("with an empty value of the held count a command without room waits", async () => {

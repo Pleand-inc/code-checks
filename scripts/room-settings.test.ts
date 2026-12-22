@@ -79,6 +79,18 @@ test("an empty value of a variable counts as no value", () => {
   );
 });
 
+test("minutes, a held count and a count that are read as infinite are refused, the first two with the name of the variable", () => {
+  const digits = "9".repeat(309);
+  assert.throws(
+    () => variablesOfTheRoom({ MACHINE_ROOM_WAIT_MINUTES: digits }),
+    { message: "MACHINE_ROOM_WAIT_MINUTES is not a number over 0" },
+  );
+  assert.throws(() => variablesOfTheRoom({ MACHINE_ROOM_HELD: digits }), {
+    message: "MACHINE_ROOM_HELD is not a whole number over 0",
+  });
+  assert.equal(countIn(digits), undefined);
+});
+
 for (const minutes of ["soon", "0", "0.0", "-1", "1e3", "5 minutes", ".5"]) {
   test(`the minutes ${minutes} are refused with the name of the variable`, () => {
     assert.throws(

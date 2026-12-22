@@ -823,7 +823,7 @@ export const entries = [
         bound: "none of time; a signal is passed on to the command",
       },
     ],
-    stays: [{ code: "Date.now() >= end", kind: "S-4" }],
+    stays: [{ code: "left <= 0", kind: "S-4" }],
     from: [],
   },
   {

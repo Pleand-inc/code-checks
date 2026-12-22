@@ -10,6 +10,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import {
+  countOfProcesses,
+  type EntryNumber,
+} from "code-checks/scripts/kinds-of-numbers";
 import type { Entry } from "code-checks/scripts/room-entries";
 import {
   programOfTheLockOn,
@@ -17,6 +21,8 @@ import {
 } from "code-checks/scripts/room-lock";
 import type { ProgramOfTheLock } from "code-checks/scripts/room-lock";
 import { startOfThisProcess } from "code-checks/scripts/room-processes";
+import { plain } from "code-checks/values/kind";
+import { processId } from "code-checks/values/processes";
 import * as z from "zod";
 
 const NAME_OF_AN_ENTRY = /^\d+$/;
@@ -34,10 +40,14 @@ export const SETTINGS_THAT_THE_MACHINE_DOES_NOT_REACH = {
   secondsBetweenLooks: 0.05,
 };
 
-export function entryWrittenIn(ledger: string, number: number) {
+function pathIn(ledger: string, number: EntryNumber) {
+  return join(ledger, String(plain(number)));
+}
+
+export function entryWrittenIn(ledger: string, number: EntryNumber) {
   return z
     .record(z.string(), z.unknown())
-    .parse(JSON.parse(readFileSync(join(ledger, String(number)), "utf8")));
+    .parse(JSON.parse(readFileSync(pathIn(ledger, number), "utf8")));
 }
 
 export function folderOfATest(name: string) {
@@ -53,9 +63,9 @@ export function ledgerWith(settings: unknown) {
 export function entryOfThisProcessWith(parts: Partial<Entry>) {
   return {
     version: 1,
-    pid: process.pid,
+    pid: processId.of(process.pid),
     processStarted: startOfThisProcess(),
-    processes: 1,
+    processes: countOfProcesses.of(1),
     folder: "/folder/of/a/command",
     command: ["a-command", "its word"],
     asked: "2026-12-08T09:00:00.000Z",
@@ -65,10 +75,10 @@ export function entryOfThisProcessWith(parts: Partial<Entry>) {
 
 export function writeFileOfALedger(
   ledger: string,
-  number: number,
+  number: EntryNumber,
   content: unknown,
 ) {
-  writeFileSync(join(ledger, String(number)), JSON.stringify(content));
+  writeFileSync(pathIn(ledger, number), JSON.stringify(content));
 }
 
 export function numbersIn(ledger: string) {
@@ -102,7 +112,7 @@ export function statusOfAProgramThatDoesNotWaitForTheLockOf(ledger: string) {
 }
 
 export function pidOfAProcessThatEnded() {
-  return spawnSync(process.execPath, ["-e", ""]).pid;
+  return processId.of(spawnSync(process.execPath, ["-e", ""]).pid);
 }
 
 export function programNamed(name: string, script: string) {

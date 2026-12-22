@@ -1,6 +1,12 @@
+import {
+  type CountOfProcesses,
+  countOfProcesses,
+} from "code-checks/scripts/kinds-of-numbers";
 import type { NumberedEntry } from "code-checks/scripts/room-entries";
 import type { Readings } from "code-checks/scripts/room-readings";
 import type { Settings } from "code-checks/scripts/room-settings";
+import { plain } from "code-checks/values/kind";
+import type { Minutes } from "code-checks/values/time";
 
 export interface Machine
   extends Pick<Settings, "limit" | "memoryFloor">, Readings {}
@@ -11,8 +17,10 @@ export function timeOfDay(time: string) {
   return new Date(time).toLocaleTimeString("sv-SE", HOUR_AND_MINUTE);
 }
 
-export function processesIn(count: number) {
-  return count === 1 ? "1 process" : (`${count} processes` as const);
+export function processesIn(count: CountOfProcesses) {
+  return plain(count) === 1
+    ? "1 process"
+    : (`${plain(count)} processes` as const);
 }
 
 function runningIn(entries: NumberedEntry[]) {
@@ -47,16 +55,19 @@ export function standingOf(
 ) {
   const { processes } = own.entry;
   const running = runningIn(entries);
-  const held = running.reduce((sum, command) => sum + command.processes, 0);
+  const asked = countOfProcesses.sum([
+    processes,
+    ...running.map((command) => command.processes),
+  ]);
   return {
     processes,
     limit: machine.limit,
-    running: processes + held > machine.limit ? running : [],
+    running: asked > machine.limit ? running : [],
     ahead: entries.filter(
       ({ number, entry }) => entry.started === undefined && number < own.number,
     ),
     busyCores:
-      processes + machine.busyCores > machine.limit
+      plain(processes) + plain(machine.busyCores) > plain(machine.limit)
         ? machine.busyCores
         : undefined,
     freeMemory: memoryUnderTheFloorOf(machine),
@@ -79,7 +90,7 @@ function busyCoresIn(standing: Standing) {
   if (standing.busyCores === undefined) {
     return [];
   }
-  return [`${standing.busyCores.toFixed(1)} cores busy`];
+  return [`${plain(standing.busyCores).toFixed(1)} cores busy`];
 }
 
 function freeMemoryIn(standing: Standing) {
@@ -87,7 +98,7 @@ function freeMemoryIn(standing: Standing) {
     return [];
   }
   return [
-    `${standing.freeMemory}% of the memory free, under the floor of ${standing.memoryFloor}%`,
+    `${plain(standing.freeMemory)}% of the memory free, under the floor of ${plain(standing.memoryFloor)}%`,
   ];
 }
 
@@ -107,9 +118,9 @@ function whatHolds(standing: Standing) {
 }
 
 export function lineOfWaiting(standing: Standing) {
-  return `Waiting for room for ${processesIn(standing.processes)}, limit ${standing.limit}: ${whatHolds(standing)}.` as const;
+  return `Waiting for room for ${processesIn(standing.processes)}, limit ${plain(standing.limit)}: ${whatHolds(standing)}.` as const;
 }
 
-export function lineOfGivingUp(standing: Standing, minutes: number) {
-  return `No room in ${minutes} minutes for ${processesIn(standing.processes)}, limit ${standing.limit}: ${whatHolds(standing)}.` as const;
+export function lineOfGivingUp(standing: Standing, wait: Minutes) {
+  return `No room in ${plain(wait)} minutes for ${processesIn(standing.processes)}, limit ${plain(standing.limit)}: ${whatHolds(standing)}.` as const;
 }

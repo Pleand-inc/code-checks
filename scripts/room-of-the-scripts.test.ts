@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { commandOf } from "code-checks/scripts/mutate-arguments";
+import { countOfProcessesFromOne } from "code-checks/scripts/schemas-of-numbers";
+import { plain } from "code-checks/values/kind";
 import * as z from "zod";
 
 const LARGEST_COUNT = 10;
@@ -33,7 +35,7 @@ const { scripts } = z
 
 const stryker = z
   .object({
-    concurrency: z.number(),
+    concurrency: countOfProcessesFromOne,
     commandRunner: z.object({ command: z.string() }),
   })
   .parse(jsonOfCodeChecks("stryker.config.json"));
@@ -82,7 +84,8 @@ test("the count that the script test of code-checks asks for is the count of tes
 test("the count that the script mutate of code-checks asks for is the concurrency of StrykerJS times the count of test files of its command", () => {
   assert.equal(
     askedBy(scripts.mutate).count,
-    stryker.concurrency * countOfTestFilesIn(stryker.commandRunner.command),
+    plain(stryker.concurrency) *
+      countOfTestFilesIn(stryker.commandRunner.command),
   );
 });
 

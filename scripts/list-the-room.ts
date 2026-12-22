@@ -15,8 +15,8 @@ import {
   variablesOfTheRoom,
 } from "code-checks/scripts/room-settings";
 import { processesIn, timeOfDay } from "code-checks/scripts/room-standing";
-
-const MILLISECONDS_IN_A_SECOND = 1000;
+import { plain } from "code-checks/values/kind";
+import { millisecondsOfSeconds } from "code-checks/values/time";
 
 function lineOf({ file, entry }: FileOfALedger) {
   if (entry === undefined) {
@@ -31,23 +31,21 @@ function lineOf({ file, entry }: FileOfALedger) {
 }
 
 function freeMemoryIn(level: ReturnType<typeof freeMemoryReadWith>) {
-  return level === undefined ? "not read" : (`${level}%` as const);
+  return level === undefined ? "not read" : (`${plain(level)}%` as const);
 }
 
 async function listTheRoom() {
   const { ledger } = variablesOfTheRoom(process.env);
   const settings = settingsIn(ledger);
   const earlier = timesOfTheCores();
-  await wait(
-    secondsOfAFirstMeasure(settings.secondsBetweenLooks) *
-      MILLISECONDS_IN_A_SECOND,
-  );
+  const measure = secondsOfAFirstMeasure(settings.secondsBetweenLooks);
+  await wait(plain(millisecondsOfSeconds(measure)));
   const busyCores = busyCoresBetween(earlier, timesOfTheCores());
   const files = filesOfTheLiving(filesIn(ledger));
   console.log(`Limit: ${processesIn(settings.limit)}`);
-  console.log(`Busy cores: ${busyCores.toFixed(1)}`);
+  console.log(`Busy cores: ${plain(busyCores).toFixed(1)}`);
   console.log(
-    `Free memory: ${freeMemoryIn(freeMemoryReadWith("sysctl"))}, floor ${settings.memoryFloor}%`,
+    `Free memory: ${freeMemoryIn(freeMemoryReadWith("sysctl"))}, floor ${plain(settings.memoryFloor)}%`,
   );
   for (const file of files) {
     console.log(lineOf(file));

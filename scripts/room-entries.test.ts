@@ -10,6 +10,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import {
+  countOfProcesses,
+  entryNumber,
+} from "code-checks/scripts/kinds-of-numbers";
+import {
   entryOfThisProcessWith,
   entryWrittenIn,
   folderOfATest,
@@ -23,16 +27,18 @@ import {
   writeEntryIn,
 } from "code-checks/scripts/room-entries";
 
-const WAITING = entryOfThisProcessWith({ processes: 4 });
+const WAITING = entryOfThisProcessWith({ processes: countOfProcesses.of(4) });
 const RUNNING = entryOfThisProcessWith({
-  processes: 8,
+  processes: countOfProcesses.of(8),
   started: "2026-12-08T18:03:00+09:00",
 });
 
+const numbered = entryNumber.of;
+
 test("the files whose names are numbers are read in the order of their numbers, each with its entry", () => {
   const ledger = folderOfATest("ledger");
-  writeFileOfALedger(ledger, 10, WAITING);
-  writeFileOfALedger(ledger, 9, RUNNING);
+  writeFileOfALedger(ledger, numbered(10), WAITING);
+  writeFileOfALedger(ledger, numbered(9), RUNNING);
   assert.deepEqual(filesIn(ledger), [
     { number: 9, file: join(ledger, "9"), entry: RUNNING },
     { number: 10, file: join(ledger, "10"), entry: WAITING },
@@ -83,7 +89,7 @@ test("an entry that cannot take its number leaves no file of its own beside it",
   const ledger = folderOfATest("ledger");
   mkdirSync(join(ledger, "2", "inside"), { recursive: true });
   assert.throws(() => {
-    writeEntryIn(ledger, { number: 2, entry: WAITING });
+    writeEntryIn(ledger, { number: numbered(2), entry: WAITING });
   });
   assert.deepEqual(readdirSync(ledger), ["2"]);
 });
@@ -116,7 +122,7 @@ const NOT_OF_THE_FORM = {
 for (const [what, content] of Object.entries(NOT_OF_THE_FORM)) {
   test(`a file with ${what} is not of the form of an entry`, () => {
     const ledger = folderOfATest("ledger");
-    writeFileOfALedger(ledger, 3, content);
+    writeFileOfALedger(ledger, numbered(3), content);
     assert.deepEqual(filesIn(ledger), [
       { number: 3, file: join(ledger, "3"), entry: undefined },
     ]);
@@ -133,9 +139,9 @@ test("a file that is not JSON is not of the form of an entry", () => {
 
 test("the entries of files leave out the files that are not of the form", () => {
   const ledger = folderOfATest("ledger");
-  writeFileOfALedger(ledger, 2, RUNNING);
+  writeFileOfALedger(ledger, numbered(2), RUNNING);
   writeFileSync(join(ledger, "3"), "{");
-  writeFileOfALedger(ledger, 4, WAITING);
+  writeFileOfALedger(ledger, numbered(4), WAITING);
   assert.deepEqual(entriesOf(filesIn(ledger)), [
     { number: 2, entry: RUNNING },
     { number: 4, entry: WAITING },
@@ -148,18 +154,18 @@ test("the number of a new entry is 1 in a ledger without files", () => {
 
 test("the number of a new entry is one over the highest, also when a lower number is free and the highest file is not an entry", () => {
   const ledger = folderOfATest("ledger");
-  writeFileOfALedger(ledger, 3, WAITING);
+  writeFileOfALedger(ledger, numbered(3), WAITING);
   writeFileSync(join(ledger, "5"), "{");
   assert.equal(numberOver(filesIn(ledger)), 6);
 });
 
 test("an entry is written whole under its number, with its keys and nothing left beside it", () => {
   const ledger = folderOfATest("ledger");
-  writeEntryIn(ledger, { number: 7, entry: RUNNING });
+  writeEntryIn(ledger, { number: numbered(7), entry: RUNNING });
   assert.deepEqual(
     {
       names: readdirSync(ledger),
-      written: entryWrittenIn(ledger, 7),
+      written: entryWrittenIn(ledger, numbered(7)),
       read: filesIn(ledger),
     },
     {
@@ -172,15 +178,15 @@ test("an entry is written whole under its number, with its keys and nothing left
 
 test("an entry that is written again takes the place of the first", () => {
   const ledger = folderOfATest("ledger");
-  writeEntryIn(ledger, { number: 7, entry: WAITING });
-  writeEntryIn(ledger, { number: 7, entry: RUNNING });
+  writeEntryIn(ledger, { number: numbered(7), entry: WAITING });
+  writeEntryIn(ledger, { number: numbered(7), entry: RUNNING });
   assert.deepEqual(entriesOf(filesIn(ledger)), [{ number: 7, entry: RUNNING }]);
 });
 
 test("a property that the form does not name is not written", () => {
   const ledger = folderOfATest("ledger");
   const withMore = { ...WAITING, note: "kept by its writer" };
-  writeEntryIn(ledger, { number: 7, entry: withMore });
+  writeEntryIn(ledger, { number: numbered(7), entry: withMore });
   assert.deepEqual(
     JSON.parse(readFileSync(join(ledger, "7"), "utf8")),
     WAITING,
@@ -189,9 +195,9 @@ test("a property that the form does not name is not written", () => {
 
 test("an entry is removed by its number, and a number without a file is passed over", () => {
   const ledger = folderOfATest("ledger");
-  writeFileOfALedger(ledger, 2, RUNNING);
-  writeFileOfALedger(ledger, 4, WAITING);
-  removeEntryIn(ledger, 2);
-  removeEntryIn(ledger, 9);
+  writeFileOfALedger(ledger, numbered(2), RUNNING);
+  writeFileOfALedger(ledger, numbered(4), WAITING);
+  removeEntryIn(ledger, numbered(2));
+  removeEntryIn(ledger, numbered(9));
   assert.deepEqual(readdirSync(ledger), ["4"]);
 });
