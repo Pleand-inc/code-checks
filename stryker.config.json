@@ -10,6 +10,7 @@
     "parts/**/*.ts",
     "scripts/**/*.ts",
     "lint/**/*.ts",
+    "values/**/*.ts",
     "!**/*.test.ts"
   ],
   "tsconfigFile": "tsconfig.stryker-does-not-read.json",
