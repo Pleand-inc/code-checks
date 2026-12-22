@@ -186,6 +186,165 @@ const samplesOfTheTexts = {
   ],
 };
 
+const headOfTheKindsAhead = [
+  'import { spawnSync } from "node:child_process";',
+  'import { type Day, day } from "code-checks/values/day";',
+  'import { type Branch, branch, type Commit, commit } from "code-checks/values/git";',
+  'import { type HttpStatus, httpStatus } from "code-checks/values/http";',
+  'import { type Line, line, type Place, place } from "code-checks/values/places";',
+  'import { type ExitStatus, exitStatus, type ProcessId, processId } from "code-checks/values/processes";',
+  'import { type Milliseconds, milliseconds, millisecondsOfMinutes, millisecondsOfSeconds, type Minutes, minutes, type Seconds, seconds } from "code-checks/values/time";',
+  "const inMilliseconds = milliseconds.of(5);",
+  "const inSeconds = seconds.of(5);",
+  "const inMinutes = minutes.of(5);",
+  "const id = processId.of(process.pid);",
+  "const ended = exitStatus.of(0);",
+  "const where = line.of(1);",
+  "const answered = httpStatus.of(200);",
+  "const inAList = place.of(1);",
+  "const computed = Math.round(1.5);",
+  'const run = spawnSync("true");',
+  "const text = String(computed);",
+  "const head = commit.of(text);",
+  "const base = branch.of(text);",
+  "const today = day.of(text);",
+  "function asMilliseconds(value: Milliseconds) { return value; }",
+  "function asSeconds(value: Seconds) { return value; }",
+  "function asMinutes(value: Minutes) { return value; }",
+  "function asAProcess(value: ProcessId) { return value; }",
+  "function asAPlace(value: Place) { return value; }",
+  "function asAnExitStatus(value: ExitStatus) { return value; }",
+  "function asALine(value: Line) { return value; }",
+  "function asAnHttpStatus(value: HttpStatus) { return value; }",
+  "function asACommit(value: Commit) { return value; }",
+  "function asABranch(value: Branch) { return value; }",
+  "function asADay(value: Day) { return value; }",
+];
+
+const samplesOfTheKindsAhead = {
+  "length-of-another-unit.ts": [
+    "export const secondsAsMilliseconds = asMilliseconds(inSeconds);",
+    "export const minutesAsMilliseconds = asMilliseconds(inMinutes);",
+    "export const millisecondsAsSeconds = asSeconds(inMilliseconds);",
+    "export const minutesAsSeconds = asSeconds(inMinutes);",
+    "export const millisecondsAsMinutes = asMinutes(inMilliseconds);",
+    "export const secondsAsMinutes = asMinutes(inSeconds);",
+    "export const fiveAsMilliseconds = asMilliseconds(5);",
+    "export const fiveAsSeconds = asSeconds(5);",
+    "export const fiveAsMinutes = asMinutes(5);",
+    "export const secondsUnderMilliseconds = inSeconds < inMilliseconds;",
+    "export const secondsIsMilliseconds = inSeconds === inMilliseconds;",
+    "export const minutesUnderSeconds = inMinutes < inSeconds;",
+    "export const minutesIsSeconds = inMinutes === inSeconds;",
+    "export const minutesUnderMilliseconds = inMinutes < inMilliseconds;",
+    "export const minutesIsMilliseconds = inMinutes === inMilliseconds;",
+  ],
+  "length-of-its-unit.ts": [
+    "export const each = [asMilliseconds(inMilliseconds), asSeconds(inSeconds), asMinutes(inMinutes)];",
+    "export const under = [inMilliseconds < milliseconds.of(6), inSeconds < seconds.of(6), inMinutes < minutes.of(6)];",
+  ],
+  "length-of-another-unit-to-be-converted.ts": [
+    "export const ofMinutesAsSeconds = millisecondsOfSeconds(inMinutes);",
+    "export const ofMillisecondsAsSeconds = millisecondsOfSeconds(inMilliseconds);",
+    "export const ofSecondsAsMinutes = millisecondsOfMinutes(inSeconds);",
+    "export const ofMillisecondsAsMinutes = millisecondsOfMinutes(inMilliseconds);",
+  ],
+  "length-converted.ts": [
+    "export const ofSeconds = asMilliseconds(millisecondsOfSeconds(inSeconds));",
+    "export const ofMinutes = asMilliseconds(millisecondsOfMinutes(inMinutes));",
+  ],
+  "process-and-another-number.ts": [
+    "export const processAsAPlace = asAPlace(id);",
+    "export const placeAsAProcess = asAProcess(inAList);",
+    "export const pidAsAProcess = asAProcess(process.pid);",
+    "export const processIsAPid = id === process.pid;",
+  ],
+  "process-written-outside-its-set.ts": [
+    "export const underZero = processId.of(-1);",
+    "export const fraction = processId.of(1.5);",
+  ],
+  "process-as-a-process.ts": [
+    "export const processAsAProcess = asAProcess(id);",
+    "export const writtenZero = () => processId.of(0);",
+  ],
+  "status-that-can-be-null.ts": [
+    "export const ofARun = exitStatus.of(run.status);",
+  ],
+  "status-that-is-not-null.ts": [
+    "export const ofARun = run.status === null ? undefined : exitStatus.of(run.status);",
+  ],
+  "another-number-as-one-of-the-three.ts": [
+    "export const numberAsAnExitStatus = asAnExitStatus(computed);",
+    "export const processAsAnExitStatus = asAnExitStatus(id);",
+    "export const lineAsAnExitStatus = asAnExitStatus(where);",
+    "export const httpStatusAsAnExitStatus = asAnExitStatus(answered);",
+    "export const numberAsALine = asALine(computed);",
+    "export const processAsALine = asALine(id);",
+    "export const exitStatusAsALine = asALine(ended);",
+    "export const httpStatusAsALine = asALine(answered);",
+    "export const placeAsALine = asALine(inAList);",
+    "export const numberAsAnHttpStatus = asAnHttpStatus(computed);",
+    "export const processAsAnHttpStatus = asAnHttpStatus(id);",
+    "export const exitStatusAsAnHttpStatus = asAnHttpStatus(ended);",
+    "export const lineAsAnHttpStatus = asAnHttpStatus(where);",
+  ],
+  "one-of-the-three-as-a-number.ts": [
+    "export const endOfTheProcess = () => process.exit(ended);",
+    'export const itemAtALine = ["a", "b"][where];',
+    "export const response = new Response(null, { status: answered });",
+  ],
+  "one-of-the-three-beside-a-number.ts": [
+    "export const exitStatusIsZero = ended === 0;",
+    "export const lineIsOne = where === 1;",
+    "export const httpStatusIs200 = answered === 200;",
+    "export const exitStatusIsComputed = ended === computed;",
+    "export const lineIsComputed = where === computed;",
+    "export const httpStatusIsComputed = answered === computed;",
+    "export const httpStatusFrom400 = answered >= 400;",
+  ],
+  "one-of-the-three-beside-another-kind.ts": [
+    "export const exitStatusIsALine = ended === where;",
+    "export const exitStatusIsAnHttpStatus = ended === answered;",
+    "export const lineIsAnHttpStatus = where === answered;",
+    "export const lineUnderAPlace = where < inAList;",
+  ],
+  "one-of-the-three-beside-its-kind.ts": [
+    "export const each = [asAnExitStatus(ended), asALine(where), asAnHttpStatus(answered)];",
+    "export const same = [ended === exitStatus.of(1), where === line.of(2), answered === httpStatus.of(201)];",
+    "export const under = where < line.of(2);",
+  ],
+  "one-of-the-three-written-under-zero-or-with-a-fraction.ts": [
+    "export const exitStatusUnderZero = exitStatus.of(-1);",
+    "export const fractionOfAnExitStatus = exitStatus.of(1.5);",
+    "export const lineUnderZero = line.of(-1);",
+    "export const fractionOfALine = line.of(1.5);",
+    "export const httpStatusUnderZero = httpStatus.of(-1);",
+    "export const fractionOfAnHttpStatus = httpStatus.of(200.5);",
+  ],
+  "one-of-the-three-from-another-written-number.ts": [
+    "export const inItsSet = [exitStatus.of(1), line.of(1), httpStatus.of(200), httpStatus.of(200.0)];",
+    "export const outsideItsSet = () => [exitStatus.of(256), line.of(0), httpStatus.of(600)];",
+  ],
+  "commit-branch-and-day-for-each-other.ts": [
+    "export const commitAsABranch = asABranch(head);",
+    "export const commitAsADay = asADay(head);",
+    "export const branchAsACommit = asACommit(base);",
+    "export const branchAsADay = asADay(base);",
+    "export const dayAsACommit = asACommit(today);",
+    "export const dayAsABranch = asABranch(today);",
+    "export const textAsACommit = asACommit(text);",
+    "export const textAsABranch = asABranch(text);",
+    "export const textAsADay = asADay(text);",
+    "export const commitIsABranch = head === base;",
+    "export const commitIsADay = head === today;",
+    "export const branchIsADay = base === today;",
+  ],
+  "commit-branch-and-day-each-as-its-kind.ts": [
+    "export const each = [asACommit(head), asABranch(base), asADay(today)];",
+    "export const same = [head === commit.of(text), base === branch.of(text), today === day.of(text)];",
+  ],
+};
+
 function settings(files: string[], options: Record<string, boolean>) {
   return JSON.stringify({
     extends: join(folder, "tsconfig.json"),
@@ -198,12 +357,23 @@ mkdirSync(join(samples, "with-the-check-of-places"));
 writeFileSync(
   join(samples, "tsconfig.json"),
   settings(
-    ["faults.ts", "rights.ts", "item.ts", ...Object.keys(samplesOfTheTexts)],
+    [
+      "faults.ts",
+      "rights.ts",
+      "item.ts",
+      ...Object.keys(samplesOfTheTexts),
+      ...Object.keys(samplesOfTheKindsAhead),
+    ],
     {},
   ),
 );
 for (const [file, lines] of Object.entries(samplesOfTheTexts))
   writeFileSync(join(samples, file), [...headOfTheTexts, ...lines].join("\n"));
+for (const [file, lines] of Object.entries(samplesOfTheKindsAhead))
+  writeFileSync(
+    join(samples, file),
+    [...headOfTheKindsAhead, ...lines].join("\n"),
+  );
 writeFileSync(
   join(samples, "with-the-check-of-places", "tsconfig.json"),
   settings(["../item.ts"], { noUncheckedIndexedAccess: true }),
@@ -304,4 +474,93 @@ test("the type check reports what a schema with a kind parses in the place of an
     reportedOfTheTexts("schema-in-another-place.ts"),
     samplesOfTheTexts["schema-in-another-place.ts"],
   );
+});
+
+function reportedOfTheKindsAhead(file: keyof typeof samplesOfTheKindsAhead) {
+  return linesReported(checked, file).map(
+    (line) =>
+      samplesOfTheKindsAhead[file][line - headOfTheKindsAhead.length - 1],
+  );
+}
+
+function assertThatEachIsReported(file: keyof typeof samplesOfTheKindsAhead) {
+  assert.deepEqual(reportedOfTheKindsAhead(file), samplesOfTheKindsAhead[file]);
+}
+
+function assertThatNoneIsReported(file: keyof typeof samplesOfTheKindsAhead) {
+  assert.deepEqual(reportedOfTheKindsAhead(file), []);
+}
+
+test("the type check reports a length of time in the place of another unit, and two units compared", () => {
+  assertThatEachIsReported("length-of-another-unit.ts");
+});
+
+test("the type check reports nothing for a length of time in the place of its unit and compared with another of its unit", () => {
+  assertThatNoneIsReported("length-of-its-unit.ts");
+});
+
+test("the type check reports a length of another unit given to be turned into milliseconds", () => {
+  assertThatEachIsReported("length-of-another-unit-to-be-converted.ts");
+});
+
+test("the type check reports nothing for seconds and minutes turned into milliseconds where milliseconds belong", () => {
+  assertThatNoneIsReported("length-converted.ts");
+});
+
+test("the type check reports the number of a process and another number given for each other or compared", () => {
+  assertThatEachIsReported("process-and-another-number.ts");
+});
+
+test("the type check reports the number of a process made from a written number under 0 and from a written fraction", () => {
+  assertThatEachIsReported("process-written-outside-its-set.ts");
+});
+
+test("the type check reports nothing for the number of a process in its place and for one made from a written 0", () => {
+  assertThatNoneIsReported("process-as-a-process.ts");
+});
+
+test("the type check reports an exit status made from the status that spawnSync gives, which can be null", () => {
+  assertThatEachIsReported("status-that-can-be-null.ts");
+});
+
+test("the type check reports nothing for an exit status made from the status that spawnSync gives where it is not null", () => {
+  assertThatNoneIsReported("status-that-is-not-null.ts");
+});
+
+test("the type check reports another number in the place of an exit status, a line and an HTTP status", () => {
+  assertThatEachIsReported("another-number-as-one-of-the-three.ts");
+});
+
+test("the type check reports an exit status, a line and an HTTP status in the place of a number", () => {
+  assertThatEachIsReported("one-of-the-three-as-a-number.ts");
+});
+
+test("the type check reports an exit status, a line and an HTTP status compared with a number", () => {
+  assertThatEachIsReported("one-of-the-three-beside-a-number.ts");
+});
+
+test("the type check reports an exit status, a line and an HTTP status compared with a number of another kind", () => {
+  assertThatEachIsReported("one-of-the-three-beside-another-kind.ts");
+});
+
+test("the type check reports nothing for an exit status, a line and an HTTP status in the place of its kind and compared with another of its kind", () => {
+  assertThatNoneIsReported("one-of-the-three-beside-its-kind.ts");
+});
+
+test("the type check reports an exit status, a line and an HTTP status made from a written number under 0 and from a written fraction", () => {
+  assertThatEachIsReported(
+    "one-of-the-three-written-under-zero-or-with-a-fraction.ts",
+  );
+});
+
+test("the type check reports nothing for an exit status, a line and an HTTP status made from another written number, in the set or outside it", () => {
+  assertThatNoneIsReported("one-of-the-three-from-another-written-number.ts");
+});
+
+test("the type check reports a commit, a branch, a day and a bare text in the place of another of the three, and two of them compared", () => {
+  assertThatEachIsReported("commit-branch-and-day-for-each-other.ts");
+});
+
+test("the type check reports nothing for a commit, a branch and a day in the place of its kind and compared with another of its kind", () => {
+  assertThatNoneIsReported("commit-branch-and-day-each-as-its-kind.ts");
 });
