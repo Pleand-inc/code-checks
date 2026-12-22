@@ -5,8 +5,8 @@ export const entries = [
     path: "lint/rules.ts",
     layer: "R",
     summary:
-      "The Oxlint plugin code-checks, whose rules report a comment, a return type, the type of a variable that has a value, an intersection type, an environment of its own or pnpm in a process that a test starts, an object shape that a file writes twice, a union of literals in the place of a parameter, a template literal whose type is widened to string, the type number that a file writes, and a schema of zod for a bare number.",
-    owns: ["lint/rules.test.ts", "lint/numbers.test.ts"],
+      "The Oxlint plugin code-checks, whose rules report a comment, a return type, the type of a variable that has a value, an intersection type, an environment of its own or pnpm in a process that a test starts, an object shape that a file writes twice, a union of literals in the place of a parameter, a template literal whose type is widened to string, the type number that a file writes, a schema of zod for a bare number, and a schema of zod for a bare text.",
+    owns: ["lint/rules.test.ts", "lint/numbers.test.ts", "lint/texts.test.ts"],
     waits: [],
     stays: [
       { code: 'property.key.type === "Identifier"', kind: "S-2" },
@@ -17,6 +17,7 @@ export const entries = [
       { code: 'value.parent?.type === "TSAsExpression"', kind: "S-8" },
       { code: 'parent.type === "TSIndexedAccessType"', kind: "S-2" },
       { code: 'node.type === "Identifier" && node.name === name', kind: "S-2" },
+      { code: 'member.type !== "MemberExpression"', kind: "S-2" },
     ],
     from: [],
   },
@@ -746,11 +747,41 @@ export const entries = [
     from: [],
   },
   {
+    path: "values/day.ts",
+    layer: "L",
+    summary:
+      "Gives the kind of a day of the calendar, written as year, month and day.",
+    owns: ["scripts/values-day.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "values/git.ts",
+    layer: "L",
+    summary:
+      "Gives the kind of a commit, the full name that git gives it, and the kind of a branch, a name that git takes for one.",
+    owns: ["scripts/values-git.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
     path: "values/hours.ts",
     layer: "L",
     summary:
       "Gives the hours of a day and the minutes of an hour as lists of whole numbers with their types, and finds a number in such a list.",
     owns: ["scripts/values-hours.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "values/http.ts",
+    layer: "L",
+    summary:
+      "Gives the kind of the status of an HTTP answer, a whole number from 100 to 599.",
+    owns: ["scripts/values-http.test.ts"],
     waits: [],
     stays: [],
     from: [],
@@ -769,8 +800,18 @@ export const entries = [
     path: "values/places.ts",
     layer: "L",
     summary:
-      "Gives the kind of a place in a list and the kind of a number of days, reads the item of a list at a place, and gives the items of a list with their places.",
+      "Gives the kind of a place in a list, the kind of a number of days and the kind of a line of a file, reads the item of a list at a place, and gives the items of a list with their places.",
     owns: ["scripts/values-places.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "values/processes.ts",
+    layer: "L",
+    summary:
+      "Gives the kind of the number of a process, a whole number from 1, and the kind of the status that a process ends with, a whole number from 0 to 255.",
+    owns: ["scripts/values-processes.test.ts"],
     waits: [],
     stays: [],
     from: [],
@@ -781,6 +822,26 @@ export const entries = [
     summary:
       "Gives the six sets that a kind of number is made of: any number, the finite numbers, the whole numbers, the numbers from 0, the whole numbers from 0 and the numbers from 0 to 1.",
     owns: ["scripts/values-sets.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "values/text.ts",
+    layer: "L",
+    summary:
+      "Makes a kind of text from its names and its set of texts, which tells a text of the kind and makes one, throwing for a text outside the set without naming the text, and gives the set of every text, the set of every text but the empty one and the set of the texts in which a pattern is found.",
+    owns: ["scripts/values-text.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "values/time.ts",
+    layer: "L",
+    summary:
+      "Gives the kinds of a length of time in milliseconds, in seconds and in minutes, and gives a length in seconds or in minutes in milliseconds.",
+    owns: ["scripts/values-time.test.ts"],
     waits: [],
     stays: [],
     from: [],

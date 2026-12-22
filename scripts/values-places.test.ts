@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Maker } from "code-checks/values/kind";
-import { at, days, place, placed } from "code-checks/values/places";
+import { type Maker, plain } from "code-checks/values/kind";
+import { at, days, line, place, placed } from "code-checks/values/places";
 
 function resultsOf(maker: Maker<unknown>, values: number[]) {
   return values.map((value) => {
@@ -39,4 +39,29 @@ test("the items of a list are placed at their places", () => {
     { item: "a", place: 0 },
     { item: "b", place: 1 },
   ]);
+});
+
+test("a line is made from 1 and from 120", () => {
+  assert.deepEqual(resultsOf(line, [1, 120]), [1, 120]);
+});
+
+test("a line throws for 0, a number under 0, a fraction and NaN, with its name and the number", () => {
+  assert.deepEqual(resultsOf(line, [0, -1, 1.5, Number.NaN]), [
+    "line: 0",
+    "line: -1",
+    "line: 1.5",
+    "line: NaN",
+  ]);
+});
+
+test("the lines of a text are made from the indexes plus 1, and the text is read at each line less 1", () => {
+  const items = "first\nsecond\nthird".split("\n");
+  const lines = items.map((_, index) => line.of(index + 1));
+  assert.deepEqual(
+    [lines, lines.map((where) => items[plain(where) - 1])],
+    [
+      [1, 2, 3],
+      ["first", "second", "third"],
+    ],
+  );
 });
