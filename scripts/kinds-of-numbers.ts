@@ -31,3 +31,7 @@ export type NodeId = Kind<typeof nodeId>;
 export const countOfPaths = kindOf(["count", "paths"], count);
 
 export type CountOfPaths = Kind<typeof countOfPaths>;
+
+export const depth = kindOf(["depth"], count);
+
+export type Depth = Kind<typeof depth>;

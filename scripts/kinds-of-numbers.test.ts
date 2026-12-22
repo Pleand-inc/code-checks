@@ -6,6 +6,7 @@ import {
   cores,
   countOfPaths,
   countOfProcesses,
+  depth,
   entryNumber,
   nodeId,
   percent,
@@ -19,6 +20,7 @@ const KINDS = [
   { made: column, taken: [1, 80], refused: [0, 1.5, Infinity] },
   { made: nodeId, taken: [0, 7], refused: [-1, 1.5, Infinity] },
   { made: countOfPaths, taken: [0, 3], refused: [-1, 1.5, Infinity] },
+  { made: depth, taken: [0, 2], refused: [-1, 1.5, Infinity] },
 ];
 
 for (const { made, taken, refused } of KINDS) {
