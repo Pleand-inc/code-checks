@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-const FOLDERS_THAT_THE_SCRIPTS_IMPORT = ["scripts", "parts"];
+const FOLDERS_THAT_THE_SCRIPTS_IMPORT = ["scripts", "parts", "values"];
 
 const PACKAGES_THAT_THE_SCRIPTS_IMPORT = ["zod"];
 
