@@ -13,6 +13,8 @@ import {
   readingOf,
   readingOfAMutant,
 } from "code-checks/scripts/mutation-reading";
+import { type Kind, kindOf, plain } from "code-checks/values/kind";
+import { count } from "code-checks/values/sets";
 
 const STAY_OF_AN_ENCODING = {
   code: 'readFileSync(file, "utf8")',
@@ -43,8 +45,10 @@ const STATUSES_OF_THE_OTHER_COUNTS = new Set([
   "Timeout",
 ]);
 
-function mutantsWith(size: number, mutant: Mutant) {
-  return Array.from({ length: size }, (_, index) => ({
+const countOfMutants = kindOf(["count", "mutants"], count);
+
+function mutantsWith(size: Kind<typeof countOfMutants>, mutant: Mutant) {
+  return Array.from({ length: plain(size) }, (_, index) => ({
     ...mutant,
     id: `${mutant.status}-${index}`,
   }));
@@ -93,10 +97,13 @@ test("a mutant whose status is none of Killed, Survived, NoCoverage and Timeout 
 test("a run of 10 killed, 1 that ran out of time, 2 survivors of a known kind and 1 other survivor gives the counts 10, 1, 2 and 1", () => {
   const reading = readingOf(
     [
-      ...mutantsWith(10, { ...SURVIVOR, status: "Killed" }),
-      ...mutantsWith(1, { ...SURVIVOR, status: "Timeout" }),
-      ...mutantsWith(2, SURVIVOR_OF_A_KNOWN_KIND),
-      ...mutantsWith(1, { ...SURVIVOR, status: "NoCoverage" }),
+      ...mutantsWith(countOfMutants.of(10), { ...SURVIVOR, status: "Killed" }),
+      ...mutantsWith(countOfMutants.of(1), { ...SURVIVOR, status: "Timeout" }),
+      ...mutantsWith(countOfMutants.of(2), SURVIVOR_OF_A_KNOWN_KIND),
+      ...mutantsWith(countOfMutants.of(1), {
+        ...SURVIVOR,
+        status: "NoCoverage",
+      }),
     ],
     [STAY_OF_AN_ENCODING],
     false,

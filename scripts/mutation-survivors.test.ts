@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { type Column, column } from "code-checks/scripts/kinds-of-numbers";
 import {
   filesOfTheReport,
   holdsASurvivor,
@@ -15,19 +16,21 @@ import {
   survivorsIn,
 } from "code-checks/scripts/mutation-survivors";
 import { writeFilesIn } from "code-checks/scripts/repository-of-a-test";
+import { plain } from "code-checks/values/kind";
 
 const SOURCE_OF_A = "const a = 1;\nconst b = a + 2;\n";
 
 const SOURCE_OF_B = "export const c = true;\n";
 
-function mutantWith(status: string, startColumn: number) {
+function mutantWith(status: string, first: Column) {
+  const start = plain(first);
   return {
-    id: `${status}-${startColumn}`,
+    id: `${status}-${start}`,
     mutatorName: "StringLiteral",
     status,
     location: {
-      start: { line: 2, column: startColumn },
-      end: { line: 2, column: startColumn + 5 },
+      start: { line: 2, column: start },
+      end: { line: 2, column: start + 5 },
     },
   };
 }
@@ -51,11 +54,17 @@ test("each mutant that survived, had no test or ran out of time in a file as the
     [PATH_OF_THE_REPORT]: reportWith({
       "scripts/a.ts": {
         source: SOURCE_OF_A,
-        mutants: [mutantWith("Survived", 11), mutantWith("Killed", 1)],
+        mutants: [
+          mutantWith("Survived", column.of(11)),
+          mutantWith("Killed", column.of(1)),
+        ],
       },
       "scripts/b.ts": {
         source: SOURCE_OF_B,
-        mutants: [mutantWith("NoCoverage", 3), mutantWith("Timeout", 7)],
+        mutants: [
+          mutantWith("NoCoverage", column.of(3)),
+          mutantWith("Timeout", column.of(7)),
+        ],
       },
     }),
   });
@@ -75,11 +84,11 @@ test("a file that changed since the report is given whole, a file that is gone i
     [PATH_OF_THE_REPORT]: reportWith({
       [join(root, "scripts/a.ts")]: {
         source: SOURCE_OF_A,
-        mutants: [mutantWith("Timeout", 1)],
+        mutants: [mutantWith("Timeout", column.of(1))],
       },
       "scripts/gone.ts": {
         source: SOURCE_OF_B,
-        mutants: [mutantWith("Survived", 1)],
+        mutants: [mutantWith("Survived", column.of(1))],
       },
     }),
   });
@@ -95,11 +104,11 @@ test("a report of killed mutants alone gives nothing to run and holds no survivo
     [PATH_OF_THE_REPORT]: reportWith({
       "scripts/a.ts": {
         source: SOURCE_OF_A,
-        mutants: [mutantWith("Killed", 1)],
+        mutants: [mutantWith("Killed", column.of(1))],
       },
       "scripts/gone.ts": {
         source: SOURCE_OF_A,
-        mutants: [mutantWith("Killed", 1)],
+        mutants: [mutantWith("Killed", column.of(1))],
       },
     }),
   });
@@ -113,11 +122,11 @@ for (const status of ["Survived", "NoCoverage", "Timeout"]) {
       [PATH_OF_THE_REPORT]: reportWith({
         "scripts/b.ts": {
           source: SOURCE_OF_B,
-          mutants: [mutantWith("Killed", 1)],
+          mutants: [mutantWith("Killed", column.of(1))],
         },
         "scripts/a.ts": {
           source: SOURCE_OF_A,
-          mutants: [mutantWith(status, 1)],
+          mutants: [mutantWith(status, column.of(1))],
         },
       }),
     });
@@ -135,7 +144,26 @@ for (const [what, files] of [
       [PATH_OF_THE_REPORT]: reportWith({
         "scripts/a.ts": {
           source: SOURCE_OF_A,
-          mutants: [mutantWith("Dead", 1)],
+          mutants: [mutantWith("Dead", column.of(1))],
+        },
+      }),
+    },
+  ],
+  [
+    "a report of a mutant at the line 0",
+    {
+      [PATH_OF_THE_REPORT]: reportWith({
+        "scripts/a.ts": {
+          source: SOURCE_OF_A,
+          mutants: [
+            {
+              ...mutantWith("Survived", column.of(1)),
+              location: {
+                start: { line: 0, column: 1 },
+                end: { line: 2, column: 6 },
+              },
+            },
+          ],
         },
       }),
     },
@@ -175,7 +203,13 @@ test("a file and a mutant of a report are read with the replacement of the mutan
   const file = {
     language: "typescript",
     source: SOURCE_OF_A,
-    mutants: [{ ...mutantWith("Timeout", 1), replacement: '""', duration: 3 }],
+    mutants: [
+      {
+        ...mutantWith("Timeout", column.of(1)),
+        replacement: '""',
+        duration: 3,
+      },
+    ],
   };
   writeFilesIn(root, {
     [PATH_OF_THE_REPORT]: reportWith({ [join(root, "scripts/a.ts")]: file }),

@@ -2,13 +2,21 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 
 import { statuses } from "code-checks/scripts/mutation-facts";
+import {
+  numberOfAColumn,
+  numberOfALine,
+} from "code-checks/scripts/schemas-of-numbers";
+import { plain } from "code-checks/values/kind";
 import * as z from "zod";
 
 export const PATH_OF_THE_REPORT = "reports/mutation/mutation.json";
 
 const STATUSES_RUN_AGAIN = new Set(["Survived", "NoCoverage", "Timeout"]);
 
-const positionInAFile = z.object({ line: z.number(), column: z.number() });
+const positionInAFile = z.object({
+  line: numberOfALine,
+  column: numberOfAColumn,
+});
 
 const reportOfStryker = z.object({
   files: z.record(
@@ -103,7 +111,7 @@ export function rangeOf(
   path: string,
   { start, end }: MutantOfAReport["location"],
 ) {
-  return `${path}:${start.line}:${start.column - 1}-${end.line}:${end.column - 1}` as const;
+  return `${path}:${plain(start.line)}:${plain(start.column) - 1}-${plain(end.line)}:${plain(end.column) - 1}` as const;
 }
 
 export function survivorsIn(root: string, report: ReportOfStryker) {

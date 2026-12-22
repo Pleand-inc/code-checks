@@ -11,6 +11,7 @@ import {
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { type Column, column } from "code-checks/scripts/kinds-of-numbers";
 import {
   checkIn,
   CODE_CHECKS,
@@ -40,6 +41,7 @@ import {
   gitOfATestIn,
   writeFilesIn,
 } from "code-checks/scripts/repository-of-a-test";
+import { plain } from "code-checks/values/kind";
 
 function commandOfTheTestsIn(root: string, tests: string) {
   const moduleOfTheRun = realpathSync(
@@ -555,15 +557,16 @@ test("a part without a record named with a range reaches StrykerJS as its whole 
   assert.equal(mutatedNamesOf(check), "scripts/a.ts");
 });
 
-function mutantAt(column: number, status: MutantOfAReport["status"]) {
+function mutantAt(first: Column, status: MutantOfAReport["status"]) {
+  const start = plain(first);
   return {
-    id: `${status} at ${column}`,
+    id: `${status} at ${start}`,
     mutatorName: "StringLiteral",
     replacement: '""',
     status,
     location: {
-      start: { line: 1, column },
-      end: { line: 1, column: column + 2 },
+      start: { line: 1, column: start },
+      end: { line: 1, column: start + 2 },
     },
   };
 }
@@ -592,7 +595,7 @@ function runAloneOfAIn(root: string) {
 
 test("a run that left a mutant out of time is followed by one run of that mutant alone, named by its place before that run and counted after it: on the range of its location and of no other mutant, with one test process at a time and the tests of its part, and by no further run when the mutant runs out of time again", () => {
   const root = repositoryWithTheReportsOfA([
-    [mutantAt(1, "Timeout"), mutantAt(8, "Killed")],
+    [mutantAt(column.of(1), "Timeout"), mutantAt(column.of(8), "Killed")],
   ]);
   const check = checkIn(root, ["--mutate", "scripts/a.ts"]);
   assert.equal(check.status, 0, check.stderr);
@@ -616,7 +619,7 @@ test("a run that left a mutant out of time is followed by one run of that mutant
 
 test("two mutants that ran out of time are named each on a line of its own before they run alone", () => {
   const root = repositoryWithTheReportsOfA([
-    [mutantAt(1, "Timeout"), mutantAt(8, "Timeout")],
+    [mutantAt(column.of(1), "Timeout"), mutantAt(column.of(8), "Timeout")],
   ]);
   const check = checkIn(root, ["--mutate", "scripts/a.ts"]);
   assert.ok(
@@ -629,7 +632,7 @@ test("two mutants that ran out of time are named each on a line of its own befor
 
 test("a run whose mutants were killed or survived is followed by no run alone", () => {
   const root = repositoryWithTheReportsOfA([
-    [mutantAt(1, "Killed"), mutantAt(8, "Survived")],
+    [mutantAt(column.of(1), "Killed"), mutantAt(column.of(8), "Survived")],
   ]);
   const check = checkIn(root, ["--mutate", "scripts/a.ts"]);
   assert.equal(check.status, 0, check.stderr);
@@ -642,7 +645,9 @@ for (const count of [
   ["-c", "3"],
 ]) {
   test(`the run alone of a check that was given ${count.join(" ")} and another option of StrykerJS gets both, and one test process at a time after them`, () => {
-    const root = repositoryWithTheReportsOfA([[mutantAt(1, "Timeout")]]);
+    const root = repositoryWithTheReportsOfA([
+      [mutantAt(column.of(1), "Timeout")],
+    ]);
     const options = [...count, "--timeoutMS", "60000"];
     const check = checkIn(root, ["--mutate", "scripts/a.ts", ...options]);
     assert.deepEqual(check.argumentsOfEachRun(), [
@@ -677,10 +682,10 @@ test("the mutants of two parts with different owners that ran out of time are ru
   const root = repositoryOfTheCheck({
     ...TWO_PARTS_WITH_TWO_OWNERS,
     [REPORTS_OF_THE_RUNS]: JSON.stringify([
-      reportOf("scripts/a.ts", [mutantAt(1, "Timeout")]),
-      reportOf("scripts/a.ts", [mutantAt(1, "Killed")]),
-      reportOf("scripts/b.ts", [mutantAt(8, "Timeout")]),
-      reportOf("scripts/b.ts", [mutantAt(8, "Survived")]),
+      reportOf("scripts/a.ts", [mutantAt(column.of(1), "Timeout")]),
+      reportOf("scripts/a.ts", [mutantAt(column.of(1), "Killed")]),
+      reportOf("scripts/b.ts", [mutantAt(column.of(8), "Timeout")]),
+      reportOf("scripts/b.ts", [mutantAt(column.of(8), "Survived")]),
     ]),
   });
   const check = checkIn(root, ["--mutate", "scripts/a.ts,scripts/b.ts"]);
@@ -718,12 +723,16 @@ test("--survivors runs alone a mutant that ran out of time again, on its range i
 test("three mutants that ran out of time and that the run alone reports as killed, as survived and as out of time count as killed, as needing an act and as needing a check, a survivor outside their ranges stays one, the report of the check holds those statuses, and a record is kept", () => {
   const root = repositoryWithTheReportsOfA([
     [
-      mutantAt(1, "Timeout"),
-      mutantAt(8, "Timeout"),
-      mutantAt(14, "Timeout"),
-      mutantAt(18, "Survived"),
+      mutantAt(column.of(1), "Timeout"),
+      mutantAt(column.of(8), "Timeout"),
+      mutantAt(column.of(14), "Timeout"),
+      mutantAt(column.of(18), "Survived"),
     ],
-    [mutantAt(14, "Timeout"), mutantAt(8, "Survived"), mutantAt(1, "Killed")],
+    [
+      mutantAt(column.of(14), "Timeout"),
+      mutantAt(column.of(8), "Survived"),
+      mutantAt(column.of(1), "Killed"),
+    ],
   ]);
   const check = checkIn(root, ["--mutate", "scripts/a.ts"]);
   assert.equal(check.status, 0, check.stderr);
@@ -738,10 +747,16 @@ test("three mutants that ran out of time and that the run alone reports as kille
 });
 
 for (const [what, alone, statusesOfStryker, status, reason] of [
-  ["that StrykerJS ends with 1", mutantAt(8, "Killed"), "0,1", 1, ""],
+  [
+    "that StrykerJS ends with 1",
+    mutantAt(column.of(8), "Killed"),
+    "0,1",
+    1,
+    "",
+  ],
   [
     "that reports neither of the two mutants that ran out of time, which are named each on a line,",
-    mutantAt(18, "Killed"),
+    mutantAt(column.of(18), "Killed"),
     "0",
     2,
     "the run alone gave no status to:\nscripts/a.ts:1:8 StringLiteral\nscripts/a.ts:1:14 StringLiteral\nno record of the run was kept\n",
@@ -750,9 +765,9 @@ for (const [what, alone, statusesOfStryker, status, reason] of [
   test(`a run alone ${what} ends the check with the status ${status}, without counts and without a record, and leaves the report of the first run`, () => {
     const root = repositoryWithTheReportsOfA([
       [
-        mutantAt(1, "Survived"),
-        mutantAt(8, "Timeout"),
-        mutantAt(14, "Timeout"),
+        mutantAt(column.of(1), "Survived"),
+        mutantAt(column.of(8), "Timeout"),
+        mutantAt(column.of(14), "Timeout"),
       ],
       [alone],
     ]);
