@@ -447,6 +447,93 @@ function schemaOfABareNumberVisitor(context: Context) {
   };
 }
 
+const schemasOfAText = new Set([
+  "string",
+  "coerce.string",
+  "email",
+  "guid",
+  "uuid",
+  "uuidv4",
+  "uuidv6",
+  "uuidv7",
+  "url",
+  "httpUrl",
+  "emoji",
+  "nanoid",
+  "cuid",
+  "cuid2",
+  "ulid",
+  "xid",
+  "ksuid",
+  "ipv4",
+  "mac",
+  "ipv6",
+  "cidrv4",
+  "cidrv6",
+  "base64",
+  "base64url",
+  "e164",
+  "creditCard",
+  "iban",
+  "jwt",
+  "stringFormat",
+  "hostname",
+  "hex",
+  "currencyCode",
+  "hash",
+  "iso.date",
+  "iso.datetime",
+  "iso.time",
+  "iso.duration",
+]);
+
+function isASchemaOfAText(callee: ESTree.Node) {
+  const member = memberOf(callee);
+  if (member === undefined) return false;
+  if (isTheName(member.holder, "z")) return schemasOfAText.has(member.name);
+  const group = memberOf(member.holder);
+  if (group === undefined || !isTheName(group.holder, "z")) return false;
+  return schemasOfAText.has(`${group.name}.${member.name}`);
+}
+
+function callThatFollows(call: ESTree.CallExpression) {
+  const member = call.parent;
+  if (member.type !== "MemberExpression" || member.object !== call)
+    return undefined;
+  const next = member.parent;
+  if (next.type !== "CallExpression" || next.callee !== member)
+    return undefined;
+  return next;
+}
+
+function refinesWithIs({ callee, arguments: [check] }: ESTree.CallExpression) {
+  return (
+    memberOf(callee)?.name === "refine" &&
+    check !== undefined &&
+    memberOf(check)?.name === "is"
+  );
+}
+
+function isGivenAKind(call: ESTree.CallExpression) {
+  const next = callThatFollows(call);
+  if (next === undefined) return false;
+  if (refinesWithIs(next)) return true;
+  return isGivenAKind(next);
+}
+
+function schemaOfABareTextVisitor(context: Context) {
+  return {
+    CallExpression(node: ESTree.CallExpression) {
+      if (!isASchemaOfAText(node.callee) || isGivenAKind(node)) return;
+      context.report({
+        node,
+        message:
+          "Do not write a schema of a bare text here. Give the text its kind with refine and the is of a kind made with code-checks/values.",
+      });
+    },
+  };
+}
+
 const plugin = {
   meta: { name: "code-checks" },
   rules: {
@@ -494,6 +581,7 @@ const plugin = {
     "no-widened-template": { create: templateVisitor },
     "no-bare-number": { create: bareNumberVisitor },
     "no-schema-of-a-bare-number": { create: schemaOfABareNumberVisitor },
+    "no-schema-of-a-bare-text": { create: schemaOfABareTextVisitor },
   },
 } satisfies Plugin;
 

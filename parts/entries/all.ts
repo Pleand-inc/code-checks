@@ -5,8 +5,8 @@ export const entries = [
     path: "lint/rules.ts",
     layer: "R",
     summary:
-      "The Oxlint plugin code-checks, whose rules report a comment, a return type, the type of a variable that has a value, an intersection type, an environment of its own or pnpm in a process that a test starts, an object shape that a file writes twice, a union of literals in the place of a parameter, a template literal whose type is widened to string, the type number that a file writes, and a schema of zod for a bare number.",
-    owns: ["lint/rules.test.ts", "lint/numbers.test.ts"],
+      "The Oxlint plugin code-checks, whose rules report a comment, a return type, the type of a variable that has a value, an intersection type, an environment of its own or pnpm in a process that a test starts, an object shape that a file writes twice, a union of literals in the place of a parameter, a template literal whose type is widened to string, the type number that a file writes, a schema of zod for a bare number, and a schema of zod for a bare text.",
+    owns: ["lint/rules.test.ts", "lint/numbers.test.ts", "lint/texts.test.ts"],
     waits: [],
     stays: [
       { code: 'property.key.type === "Identifier"', kind: "S-2" },
@@ -17,6 +17,7 @@ export const entries = [
       { code: 'value.parent?.type === "TSAsExpression"', kind: "S-8" },
       { code: 'parent.type === "TSIndexedAccessType"', kind: "S-2" },
       { code: 'node.type === "Identifier" && node.name === name', kind: "S-2" },
+      { code: 'member.type !== "MemberExpression"', kind: "S-2" },
     ],
     from: [],
   },
@@ -781,6 +782,16 @@ export const entries = [
     summary:
       "Gives the six sets that a kind of number is made of: any number, the finite numbers, the whole numbers, the numbers from 0, the whole numbers from 0 and the numbers from 0 to 1.",
     owns: ["scripts/values-sets.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "values/text.ts",
+    layer: "L",
+    summary:
+      "Makes a kind of text from its names and its set of texts, which tells a text of the kind and makes one, throwing for a text outside the set without naming the text, and gives the set of every text, the set of every text but the empty one and the set of the texts in which a pattern is found.",
+    owns: ["scripts/values-text.test.ts"],
     waits: [],
     stays: [],
     from: [],
