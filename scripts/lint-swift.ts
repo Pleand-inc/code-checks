@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { refusedFormsOfSwift } from "code-checks/scripts/swift-text";
+import { plain } from "code-checks/values/kind";
 
 const settings = join(import.meta.dirname, "..", "swift", "swift-format.json");
 
@@ -58,7 +59,7 @@ function statusOf(tool: string, words: string[], folder: string) {
 function faultsOfTheTextOf(files: string[], folder: string) {
   return files.flatMap((file) =>
     refusedFormsOfSwift(readFileSync(join(folder, file), "utf8"), file).map(
-      ({ line, form }) => `${file}:${line}: ${form}` as const,
+      ({ line, form }) => `${file}:${plain(line)}: ${form}` as const,
     ),
   );
 }

@@ -8,6 +8,7 @@ import {
   settingsOfItsOwnIn,
 } from "code-checks/scripts/rust-settings";
 import { refusedFormsOfRust } from "code-checks/scripts/rust-text";
+import { plain } from "code-checks/values/kind";
 
 const settings = join(import.meta.dirname, "..", "rust");
 
@@ -77,7 +78,7 @@ function faultsOf(file: string, text: string) {
     return settingsOfItsOwnIn(file, text);
   }
   return refusedFormsOfRust(text).map(
-    ({ line, form }) => `${file}:${line}: ${form}` as const,
+    ({ line, form }) => `${file}:${plain(line)}: ${form}` as const,
   );
 }
 

@@ -1,6 +1,8 @@
 import { commentLinesOfRust } from "code-checks/scripts/rust-text";
 import { commentLinesOfSwift } from "code-checks/scripts/swift-text";
 import { commentLinesOfTerraform } from "code-checks/scripts/terraform-reading";
+import { plain } from "code-checks/values/kind";
+import { type Line, line as lineOfAFile } from "code-checks/values/places";
 
 const FILE_OF_TERRAFORM_IN_JSON = /\.(?:tf|tftest)\.json$/;
 const FILE_OF_TERRAFORM = /\.(?:tf|tfvars|hcl)$/;
@@ -81,7 +83,8 @@ function searchableLines(syntax: SyntaxOfLines, lines: string[]) {
   return lines;
 }
 
-function isReadByTool(syntax: Syntax, lines: string[], index: number) {
+function isReadByTool(syntax: Syntax, lines: string[], where: Line) {
+  const index = plain(where) - 1;
   const isFirst = index === 0;
   if (syntax === "markdown") {
     return isFirst && MARK_OF_MARKDOWN.test(lines[index]);
@@ -105,13 +108,13 @@ function numbersOfTheLinesWithAComment(syntax: Syntax, text: string) {
     return commentLinesOfTerraform(text);
   }
   return searchableLines(syntax, text.split("\n")).flatMap((line, index) =>
-    COMMENT[syntax].test(line) ? [index + 1] : [],
+    COMMENT[syntax].test(line) ? [lineOfAFile.of(index + 1)] : [],
   );
 }
 
 export function commentLineNumbers(syntax: Syntax, text: string) {
   const lines = text.split("\n");
   return numbersOfTheLinesWithAComment(syntax, text).filter(
-    (number) => !isReadByTool(syntax, lines, number - 1),
+    (where) => !isReadByTool(syntax, lines, where),
   );
 }
