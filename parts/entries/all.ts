@@ -145,6 +145,21 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/find-changed-values.ts",
+    layer: "E",
+    summary:
+      "Tells whether the branch of the repository it is started in moves the submodule code-checks to a commit that changes or removes a file of values/: prints each such file with its counts of lines and ends with 1, says that there is none or no move and ends with 0, and ends with 2 when the move could not be read.",
+    owns: ["scripts/find-changed-values.test.ts"],
+    waits: [
+      {
+        on: "the end of each git command that it starts",
+        bound: "none of time; git answers from the local repositories",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/find-comments.ts",
     layer: "E",
     summary:
@@ -189,7 +204,7 @@ export const entries = [
     path: "scripts/lines-of-the-branch.ts",
     layer: "L",
     summary:
-      "Gives the merge base of HEAD and origin/develop, the ranges of the lines that the branch added or changed in a file named without a range, and whether a name holds a range.",
+      "Runs git in a folder and throws with its words when it fails, and gives the merge base of HEAD and origin/develop, the ranges of the lines that the branch added or changed in a file named without a range, and whether a name holds a range.",
     owns: ["scripts/lines-of-the-branch.test.ts"],
     waits: [],
     stays: [],
