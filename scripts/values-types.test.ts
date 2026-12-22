@@ -117,6 +117,75 @@ const item = [
   'export const item: string = at(["a", "b"], place.of(1));',
 ];
 
+const headOfTheTexts = [
+  'import { plain } from "code-checks/values/kind";',
+  'import { anyText, filled, textKindOf, type TextKind, type TextOf } from "code-checks/values/text";',
+  'import * as z from "zod";',
+  'const orderId = textKindOf(["order", "id"], filled);',
+  'const productId = textKindOf(["product", "id"], filled);',
+  'const filledName = textKindOf(["name"], filled);',
+  'const anyName = textKindOf(["name"], anyText);',
+  "type OrderId = TextKind<typeof orderId>;",
+  'const order = orderId.of("o-1");',
+  'const product = productId.of("p-1");',
+  "const placesOfOrders = new Map([[order, 1]]);",
+  "const orders = new Set([order]);",
+  "const parsed = z.string().refine(orderId.is).parse(order);",
+  "const parsedOrNone = z.string().min(1).refine(orderId.is).optional().parse(order);",
+  "function asAnOrder(value: OrderId) { return value; }",
+  "function asAnOrderOrNone(value: OrderId | undefined) { return value; }",
+  "function asAProduct(value: TextKind<typeof productId>) { return value; }",
+  "function asAFilledName(value: TextKind<typeof filledName>) { return value; }",
+  "function asAnId(value: TextOf<'id'>) { return value; }",
+  "function asACode(value: TextOf<'code'>) { return value; }",
+  "function asAText(value: string) { return value; }",
+  "export const used = [plain, anyName, product, placesOfOrders, orders, parsed, parsedOrNone, asAnOrder, asAnOrderOrNone, asAProduct, asAFilledName, asAnId, asACode, asAText];",
+];
+
+const samplesOfTheTexts = {
+  "two-kinds-of-text.ts": [
+    "export const productAsAnOrder = asAnOrder(product);",
+    'export const textAsAnOrder = asAnOrder("o-1");',
+    'export const textAsAnId = asAnId("o-1");',
+    "export const orderAsACode = asACode(order);",
+    "export const orderIsAProduct = order === product;",
+    "export const placeOfAProduct = placesOfOrders.get(product);",
+    'export const placeOfAText = placesOfOrders.get("o-1");',
+    "export const holdsAProduct = orders.has(product);",
+    'export const holdsAText = orders.has("o-1");',
+  ],
+  "text-in-its-place.ts": [
+    "export const orderAsAnOrder = asAnOrder(order);",
+    "export const orderAsAText = asAText(order);",
+    "export const address = `/orders/${order}`;",
+    "export const query = new URLSearchParams({ order });",
+    "export const byOrder = { [order]: 1 } satisfies Record<OrderId, number>;",
+    "export const placeOfTheOrder = (places: Record<OrderId, number>) => places[order];",
+    'export const compared = order.localeCompare(orderId.of("o-2"));',
+    "export const long = order.length;",
+    'export const isTheText = order === "o-1";',
+  ],
+  "text-by-a-part-of-its-names.ts": [
+    "export const ids = [asAnId(order), asAnId(product)];",
+    "export const sameId = asAnId(order) === asAnId(product);",
+  ],
+  "two-sets-of-one-name.ts": [
+    'export const anyNameAsAFilledName = asAFilledName(anyName.of(""));',
+  ],
+  "text-as-a-number.ts": ["export const orderAsANumber = plain(order);"],
+  "text-without-a-part.ts": [
+    'export const withoutASet = textKindOf(["order"]);',
+    "export const withoutNames = textKindOf([], filled);",
+  ],
+  "schema-in-its-place.ts": [
+    "export const parsedAsAnOrder = asAnOrder(parsed);",
+    "export const parsedAsAnOrderOrNone = asAnOrderOrNone(parsedOrNone);",
+  ],
+  "schema-in-another-place.ts": [
+    "export const parsedAsAProduct = asAProduct(parsed);",
+  ],
+};
+
 function settings(files: string[], options: Record<string, boolean>) {
   return JSON.stringify({
     extends: join(folder, "tsconfig.json"),
@@ -128,8 +197,13 @@ function settings(files: string[], options: Record<string, boolean>) {
 mkdirSync(join(samples, "with-the-check-of-places"));
 writeFileSync(
   join(samples, "tsconfig.json"),
-  settings(["faults.ts", "rights.ts", "item.ts"], {}),
+  settings(
+    ["faults.ts", "rights.ts", "item.ts", ...Object.keys(samplesOfTheTexts)],
+    {},
+  ),
 );
+for (const [file, lines] of Object.entries(samplesOfTheTexts))
+  writeFileSync(join(samples, file), [...headOfTheTexts, ...lines].join("\n"));
 writeFileSync(
   join(samples, "with-the-check-of-places", "tsconfig.json"),
   settings(["../item.ts"], { noUncheckedIndexedAccess: true }),
@@ -179,5 +253,55 @@ test("the type of an item read at a place holds undefined only with noUncheckedI
       ),
     ],
     [[], [2]],
+  );
+});
+
+function reportedOfTheTexts(file: keyof typeof samplesOfTheTexts) {
+  return linesReported(checked, file).map(
+    (line) => samplesOfTheTexts[file][line - headOfTheTexts.length - 1],
+  );
+}
+
+test("the type check reports a text of another kind and a bare text in the place of a kind of text, of a part of its names and of a key, and two kinds of text compared, each of the nine on its line", () => {
+  assert.deepEqual(
+    reportedOfTheTexts("two-kinds-of-text.ts"),
+    samplesOfTheTexts["two-kinds-of-text.ts"],
+  );
+});
+
+test("the type check reports nothing for a text of a kind in the place of its kind and in each place of a text", () => {
+  assert.deepEqual(reportedOfTheTexts("text-in-its-place.ts"), []);
+});
+
+test("the type check reports nothing for two kinds of text taken by the name that they share, and compared there", () => {
+  assert.deepEqual(reportedOfTheTexts("text-by-a-part-of-its-names.ts"), []);
+});
+
+test("the type check reports nothing for a text of a kind in the place of a kind with the same name and another set", () => {
+  assert.deepEqual(reportedOfTheTexts("two-sets-of-one-name.ts"), []);
+});
+
+test("the type check reports a text of a kind in the place of a number of a kind", () => {
+  assert.deepEqual(
+    reportedOfTheTexts("text-as-a-number.ts"),
+    samplesOfTheTexts["text-as-a-number.ts"],
+  );
+});
+
+test("the type check reports a kind of text without a set and one without names", () => {
+  assert.deepEqual(
+    reportedOfTheTexts("text-without-a-part.ts"),
+    samplesOfTheTexts["text-without-a-part.ts"],
+  );
+});
+
+test("the type check reports nothing for what a schema with a kind parses in the place of that kind, and for what an optional one parses in the place of that kind or no value", () => {
+  assert.deepEqual(reportedOfTheTexts("schema-in-its-place.ts"), []);
+});
+
+test("the type check reports what a schema with a kind parses in the place of another kind", () => {
+  assert.deepEqual(
+    reportedOfTheTexts("schema-in-another-place.ts"),
+    samplesOfTheTexts["schema-in-another-place.ts"],
   );
 });
