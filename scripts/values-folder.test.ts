@@ -13,7 +13,18 @@ interface FileOfTheKinds {
 
 const codeChecks = join(import.meta.dirname, "..");
 const folder = "values/";
-const sources = ["kind", "sets", "places", "hours", "text"];
+const sources = [
+  "kind",
+  "sets",
+  "places",
+  "hours",
+  "text",
+  "time",
+  "processes",
+  "git",
+  "day",
+  "http",
+];
 const namedModule =
   /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']/g;
 
@@ -39,14 +50,14 @@ const files = tracked.map((path) => ({
   text: readFileSync(join(codeChecks, path), "utf8"),
 }));
 
-test("the folder values/ of code-checks holds the five files of the kinds and no other file", () => {
+test("the folder values/ of code-checks holds the ten files of the kinds and no other file", () => {
   assert.deepEqual(
     tracked,
     sources.map((source) => `${folder}${source}.ts` as const).toSorted(),
   );
 });
 
-test("each of the five files of values/ has a test file under scripts/ that is named after it", () => {
+test("each of the ten files of values/ has a test file under scripts/ that is named after it", () => {
   const tests = testFilesIn(codeChecks);
   assert.deepEqual(
     sources.filter(
@@ -57,7 +68,7 @@ test("each of the five files of values/ has a test file under scripts/ that is n
 });
 
 test("no file of values/ as committed names a module outside the folder", () => {
-  assert.deepEqual([files.length >= 5, faultsOfImports(files)], [true, []]);
+  assert.deepEqual([files.length >= 10, faultsOfImports(files)], [true, []]);
 });
 
 test("a file that imports zod, one that exports a name from zod, one that calls import of zod, one that imports a module of Node.js and one that imports by a relative path are each named with the module", () => {

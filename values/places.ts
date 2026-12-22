@@ -9,6 +9,13 @@ export const days = kindOf(["days"], whole);
 
 export type Days = Kind<typeof days>;
 
+export const line = kindOf(["line"], {
+  names: count.names,
+  holds: (value) => count.holds(value) && value > 0,
+});
+
+export type Line = Kind<typeof line>;
+
 export function at<Item>(list: readonly Item[], where: Place) {
   return list[plain(where)];
 }
