@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
+import { filesNotIgnoredIn } from "code-checks/scripts/files-not-ignored";
+import { filesOfEachCommand } from "code-checks/scripts/files-of-each-command";
 import { resourcesIn } from "code-checks/scripts/terraform-resources";
 import { refusedFormsOfTerraform } from "code-checks/scripts/terraform-text";
-import { filesNotIgnoredIn } from "code-checks/scripts/tracked-files";
 import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 
 const settings = join(import.meta.dirname, "..", "terraform", "resources.json");
@@ -48,23 +49,40 @@ function refuseToStartWithoutTerraform() {
   }
 }
 
-function statusOfTerraform(words: string[], folder: string, data: string) {
-  return spawnSync("terraform", words, {
+function statusOfTerraform(
+  words: string[],
+  folder: string,
+  variables: NodeJS.ProcessEnv,
+) {
+  const run = spawnSync("terraform", words, {
     cwd: folder,
     stdio: "inherit",
-    env: { ...variablesOfTerraform, TF_DATA_DIR: data },
-  }).status;
+    env: { ...variablesOfTerraform, ...variables },
+  });
+  if (run.error !== undefined) {
+    throw new Error(`terraform could not be started\n${run.error.message}`);
+  }
+  return run.status;
+}
+
+function statusesOfTheFormOf(files: string[], folder: string) {
+  return filesOfEachCommand(files).map((some) =>
+    statusOfTerraform(["fmt", "-check", ...some], folder, {}),
+  );
 }
 
 function statusOfTheInitAndTheValidation(folder: string) {
   const data = mkdtempSync(join(tmpdir(), "lint-terraform-"));
+  const variables = { TF_DATA_DIR: data };
   try {
     const init = statusOfTerraform(
       ["init", "-backend=false", "-input=false", "-lockfile=readonly"],
       folder,
-      data,
+      variables,
     );
-    return init === 0 ? statusOfTerraform(["validate"], folder, data) : init;
+    return init === 0
+      ? statusOfTerraform(["validate"], folder, variables)
+      : init;
   } finally {
     rmSync(data, { recursive: true, force: true });
   }
@@ -92,11 +110,7 @@ function statusOfTheLintOf(folder: string) {
     throw new Error("the folder holds no .tf file");
   }
   const statuses = [
-    spawnSync(
-      "terraform",
-      ["fmt", "-check", ...endingIn(files, FILES_OF_THE_FORM)],
-      { cwd: folder, env: variablesOfTerraform, stdio: "inherit" },
-    ).status,
+    ...statusesOfTheFormOf(endingIn(files, FILES_OF_THE_FORM), folder),
     statusOfTheInitAndTheValidation(folder),
   ];
   const faults = faultsOfTheTextOf(files, folder);

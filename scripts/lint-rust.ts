@@ -4,12 +4,12 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { textsToPrintFrom } from "code-checks/scripts/clippy-messages";
+import { filesNotIgnoredIn } from "code-checks/scripts/files-not-ignored";
 import {
   argumentsOfTheLevels,
   settingsOfItsOwnIn,
 } from "code-checks/scripts/rust-settings";
 import { refusedFormsOfRust } from "code-checks/scripts/rust-text";
-import { filesNotIgnoredIn } from "code-checks/scripts/tracked-files";
 import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 import { plain } from "code-checks/values/kind";
 

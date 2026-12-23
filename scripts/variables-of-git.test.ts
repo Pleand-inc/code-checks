@@ -17,7 +17,7 @@ const VARIABLES_THAT_STAY = {
   A_VARIABLE_OF_A_TEST: "1",
 };
 
-test("each variable that git rev-parse --local-env-vars prints but GIT_CONFIG_COUNT, and each of the six that it does not print, is left out, and the settings of git for each command and every other variable stay", () => {
+test("each variable that git rev-parse --local-env-vars prints but GIT_CONFIG_COUNT, and each of the ten that it does not print, is left out, and the settings of git for each command and every other variable stay", () => {
   const names = namesOfTheVariablesOfACommandOfGit();
   const kept = withVariables(
     { ...variablesOfACommandOfGit(), ...VARIABLES_THAT_STAY },

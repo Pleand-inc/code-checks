@@ -69,6 +69,7 @@ test("on a machine without terraform, each test of the command that starts it on
     {
       passed: [
         "ends without waiting for input when its standard input is open, with a terraform that waits for a line when init is started without -input=false",
+        "says that terraform could not be started, and exits with 2, when it is gone after it gave its version",
         "says that terraform was not found, and exits with 2, when PATH holds no terraform, and prints no fault of the text before it",
         "says that terraform was not found, and exits with 2, when the terraform of PATH prints nothing and exits with 1 when it is asked for its version",
         "says that the folder of the sources was not given, and exits with 2, when it is started without --sources, with --sources without a value, with an option that it does not know or with an argument without an option",

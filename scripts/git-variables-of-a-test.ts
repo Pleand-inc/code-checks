@@ -10,6 +10,7 @@ import {
   gitOfATestIn,
   repositoryOfGitWith,
 } from "code-checks/scripts/repository-of-a-test";
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 
 const NAME_THAT_A_PERSON_SETS_TOO = "GIT_CONFIG_COUNT";
 
@@ -20,11 +21,16 @@ const NAMES_THAT_GIT_DOES_NOT_LIST = [
   "GIT_GLOB_PATHSPECS",
   "GIT_NOGLOB_PATHSPECS",
   "GIT_ICASE_PATHSPECS",
+  "GIT_QUARANTINE_PATH",
+  "GIT_OBJECT_STORAGE_FORMAT",
+  "GIT_REF_STORAGE_FORMAT",
+  "GIT_REFERENCE_BACKEND",
 ];
 
 export function namesOfTheVariablesOfACommandOfGit() {
   const listed = spawnSync("git", ["rev-parse", "--local-env-vars"], {
     encoding: "utf8",
+    env: variablesWithoutThoseOfACommandOfGit(),
   }).stdout.split("\n");
   return [
     ...listed.filter(

@@ -7,6 +7,7 @@ import {
   programNamed,
 } from "code-checks/scripts/ledger-of-a-test";
 import { gitOfATestIn } from "code-checks/scripts/repository-of-a-test";
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 
 const SETTINGS_OF_A_COMMIT = {
   "user.name": "code-checks",
@@ -47,7 +48,7 @@ export function startedByTheHookOf(
       "-m",
       "a commit",
     ],
-    { cwd: worktree },
+    { cwd: worktree, env: variablesWithoutThoseOfACommandOfGit() },
   );
   return {
     status: Number(readFileSync(join(record, "status"), "utf8")),

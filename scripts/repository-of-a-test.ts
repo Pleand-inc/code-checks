@@ -12,6 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
+
 const FOLDERS_THAT_THE_SCRIPTS_IMPORT = ["scripts", "parts", "values"];
 
 const PACKAGES_THAT_THE_SCRIPTS_IMPORT = ["zod"];
@@ -31,7 +33,7 @@ function folderOfATest(name: string) {
 
 export function repositoryOfGitWith(files: Record<string, string>) {
   const root = folderOfATest("repository");
-  assert.equal(spawnSync("git", ["init", "--quiet"], { cwd: root }).status, 0);
+  gitOfATestIn(root, ["init", "--quiet"]);
   writeFilesIn(root, files);
   return root;
 }
@@ -71,7 +73,12 @@ export function gitOfATestIn(root: string, words: string[], input = "") {
       "commit.gpgsign=false",
       ...words,
     ],
-    { cwd: root, encoding: "utf8", input },
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: variablesWithoutThoseOfACommandOfGit(),
+      input,
+    },
   );
   assert.equal(run.status, 0, run.stderr);
   return run.stdout;

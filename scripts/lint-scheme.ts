@@ -2,8 +2,8 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
+import { filesNotIgnoredIn } from "code-checks/scripts/files-not-ignored";
 import { refusedFormsOfScheme } from "code-checks/scripts/scheme-text";
-import { filesNotIgnoredIn } from "code-checks/scripts/tracked-files";
 import { plain } from "code-checks/values/kind";
 
 function folderOfTheSources() {

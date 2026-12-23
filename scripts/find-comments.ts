@@ -6,7 +6,7 @@ import {
   commentLineNumbers,
   syntaxOf,
 } from "code-checks/scripts/comment-lines";
-import { filesNotIgnoredIn } from "code-checks/scripts/tracked-files";
+import { filesNotIgnoredIn } from "code-checks/scripts/files-not-ignored";
 import { plain } from "code-checks/values/kind";
 
 const GENERATED_FILES = ["pnpm-lock.yaml", ".terraform.lock.hcl"];

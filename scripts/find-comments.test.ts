@@ -16,6 +16,7 @@ import {
 import { startedByTheHookOf } from "code-checks/scripts/hook-of-a-test";
 import { withVariables } from "code-checks/scripts/ledger-of-a-test";
 import {
+  gitOfATestIn,
   leaveInAnOpenMerge,
   worktreeOfGitWith,
 } from "code-checks/scripts/repository-of-a-test";
@@ -40,8 +41,8 @@ function writeFiles(root: string, files: TextByPath) {
 
 function trackedRepository(files: TextByPath) {
   const root = folderWith(files);
-  spawnSync("git", ["init", "--quiet"], { cwd: root });
-  spawnSync("git", ["add", "--all"], { cwd: root });
+  gitOfATestIn(root, ["init", "--quiet"]);
+  gitOfATestIn(root, ["add", "--all"]);
   return root;
 }
 

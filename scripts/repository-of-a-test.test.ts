@@ -4,6 +4,7 @@ import {
   chmodSync,
   globSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
 } from "node:fs";
@@ -11,6 +12,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { test } from "node:test";
 
+import { withVariables } from "code-checks/scripts/ledger-of-a-test";
 import {
   branchOfGitWith,
   copyOfCodeChecksWith,
@@ -19,13 +21,18 @@ import {
   repositoryOfGitWith,
   worktreeOfGitWith,
 } from "code-checks/scripts/repository-of-a-test";
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 
 const codeChecks = join(import.meta.dirname, "..");
 
 process.chdir(mkdtempSync(join(tmpdir(), "code-checks-process-")));
 
 function outputOfGitIn(root: string, words: string[]) {
-  return spawnSync("git", words, { cwd: root, encoding: "utf8" }).stdout;
+  return spawnSync("git", words, {
+    cwd: root,
+    encoding: "utf8",
+    env: variablesWithoutThoseOfACommandOfGit(),
+  }).stdout;
 }
 
 function startOfTheName(folder: string) {
@@ -69,6 +76,32 @@ test("a git command of a test runs in the repository it is given and not in the 
   assert.equal(
     outputOfGitIn(root, ["log", "-1", "--format=%an <%ae>: %s"]),
     "code-checks <code-checks@example.invalid>: a commit\n",
+  );
+});
+
+function bytesOfTheFilesIn(root: string) {
+  return readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map(({ parentPath, name }) => join(parentPath, name))
+    .toSorted()
+    .map((file) => [file, readFileSync(file, "base64")]);
+}
+
+test("a branch, a worktree and an open merge of a test that are made while GIT_DIR and GIT_WORK_TREE name another repository leave each file of that one as it was, and hold their own files", () => {
+  const other = branchOfGitWith({ "other.txt": "other\n" });
+  const before = bytesOfTheFilesIn(other);
+  const made = withVariables(
+    { GIT_DIR: join(other, ".git"), GIT_WORK_TREE: other },
+    () => {
+      const branch = branchOfGitWith({ "a.txt": "a\n" });
+      const worktree = worktreeOfGitWith({ "b.txt": "b\n" });
+      leaveInAnOpenMerge(branch, "a.txt");
+      return [branch, worktree].map((root) => gitOfATestIn(root, ["ls-files"]));
+    },
+  );
+  assert.deepEqual(
+    { other: bytesOfTheFilesIn(other), made },
+    { other: before, made: ["a.txt\na.txt\na.txt\n", "b.txt\n"] },
   );
 });
 

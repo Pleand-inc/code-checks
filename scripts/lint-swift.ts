@@ -1,10 +1,18 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
+import { filesNotIgnoredIn } from "code-checks/scripts/files-not-ignored";
+import { filesOfEachCommand } from "code-checks/scripts/files-of-each-command";
 import { refusedFormsOfSwift } from "code-checks/scripts/swift-text";
-import { filesNotIgnoredIn } from "code-checks/scripts/tracked-files";
 import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 import { plain } from "code-checks/values/kind";
 
@@ -45,11 +53,53 @@ function refuseToStartWithout(tool: string) {
 
 function statusOf(tool: string, words: string[], folder: string) {
   const [program, ...first] = tool.split(" ");
-  return spawnSync(program, [...first, ...words], {
+  const run = spawnSync(program, [...first, ...words], {
     cwd: folder,
     env: variablesOfTheTools,
     stdio: "inherit",
-  }).status;
+  });
+  if (run.error !== undefined) {
+    throw new Error(`${tool} could not be started\n${run.error.message}`);
+  }
+  return run.status;
+}
+
+function asAWordOfAFileOfArguments(file: string) {
+  return `"${file.replaceAll(/["'\\]/g, String.raw`\$&`)}"` as const;
+}
+
+function statusOfTheCompilerWithAFileOfArguments(
+  words: string[],
+  files: string[],
+  folder: string,
+) {
+  const temporary = mkdtempSync(join(tmpdir(), "lint-swift-"));
+  try {
+    const list = join(temporary, "files");
+    writeFileSync(list, files.map(asAWordOfAFileOfArguments).join("\n"));
+    return statusOf("swiftc", [...words, `@${list}`], folder);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+}
+
+function statusOfTheCompilerOn(files: string[], folder: string) {
+  const target =
+    options.target === undefined ? [] : ["-target", options.target];
+  const words = [...FLAGS_OF_THE_COMPILER, ...target];
+  return filesOfEachCommand(files).length > 1
+    ? statusOfTheCompilerWithAFileOfArguments(words, files, folder)
+    : statusOf("swiftc", [...words, ...files], folder);
+}
+
+function statusesOfTheFormatterOn(files: string[], folder: string) {
+  return filesOfEachCommand(files).map((some) =>
+    statusOf(
+      "swift format",
+      ["lint", "--strict", "--configuration", settings, ...some],
+      folder,
+    ),
+  );
 }
 
 function faultsOfTheTextOf(files: string[], folder: string) {
@@ -66,15 +116,9 @@ function statusOfTheLintOf(folder: string) {
     throw new Error("the folder holds no Swift file");
   }
   TOOLS.forEach(refuseToStartWithout);
-  const target =
-    options.target === undefined ? [] : ["-target", options.target];
   const statuses = [
-    statusOf("swiftc", [...FLAGS_OF_THE_COMPILER, ...target, ...files], folder),
-    statusOf(
-      "swift format",
-      ["lint", "--strict", "--configuration", settings, ...files],
-      folder,
-    ),
+    statusOfTheCompilerOn(files, folder),
+    ...statusesOfTheFormatterOn(files, folder),
   ];
   const faults = faultsOfTheTextOf(files, folder);
   if (faults.length > 0) {

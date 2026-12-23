@@ -10,12 +10,16 @@ import {
   variablesThatNameAnotherRepository,
 } from "code-checks/scripts/git-variables-of-a-test";
 import { repositoryOfGitWith } from "code-checks/scripts/repository-of-a-test";
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 
 function outputWith(variables: NodeJS.ProcessEnv, words: string[]) {
-  return spawnSync("git", words, {
+  const given = Object.entries(variables).map(
+    ([name, value]) => `${name}=${value}` as const,
+  );
+  return spawnSync("env", [...given, "git", ...words], {
     cwd: repositoryOfGitWith({ "new.txt": "" }),
     encoding: "utf8",
-    env: { ...process.env, ...variables },
+    env: variablesWithoutThoseOfACommandOfGit(),
   }).stdout;
 }
 

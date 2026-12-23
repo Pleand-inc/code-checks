@@ -37,6 +37,7 @@ import {
   worktreeOfGitWith,
   writeFilesIn,
 } from "code-checks/scripts/repository-of-a-test";
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 
 const script = fileURLToPath(new URL("lint-terraform.ts", import.meta.url));
 
@@ -500,6 +501,52 @@ test("counts the one required_version of a file once while a merge of it is open
   assert.equal(run.status, 0, run.output);
 });
 
+const LONG_NAME = "a".repeat(200);
+
+const LONG_FOLDER = [LONG_NAME, LONG_NAME, LONG_NAME].join("/");
+
+const PATHS_THAT_NO_ONE_COMMAND_TAKES = Array.from(
+  { length: 1_400 },
+  (_, index) => `${LONG_FOLDER}/${LONG_NAME}-${1_000 + index}.tf` as const,
+);
+
+test("prints each file that is out of the form once and in the order of the files, and exits with 1, on a folder whose paths take more than one command holds", () => {
+  const [first] = PATHS_THAT_NO_ONE_COMMAND_TAKES;
+  const run = lintStartedIn(
+    folderWith({
+      ...Object.fromEntries(
+        PATHS_THAT_NO_ONE_COMMAND_TAKES.map((path) => [path, ""]),
+      ),
+      [first]: OUT_OF_THE_FORM,
+      "values.tfvars": text('name   = "a"'),
+    }),
+  );
+  assert.deepEqual(
+    {
+      long: PATHS_THAT_NO_ONE_COMMAND_TAKES.join("").length > 1_100_000,
+      status: run.status,
+      printed: run.lines.filter((line) => /\.(?:tf|tfvars)$/.test(line)),
+    },
+    { long: true, status: 1, printed: [first, "values.tfvars"] },
+  );
+});
+
+test("exits with 1 when the first of two commands of terraform fmt alone finds a file that is out of the form, and with 0 when none does", () => {
+  const [first, ...others] = PATHS_THAT_NO_ONE_COMMAND_TAKES.slice(0, 200);
+  assert.deepEqual(
+    [MAIN_WITHOUT_A_FAULT, OUT_OF_THE_FORM].map((source) => {
+      const { status } = lintStartedIn(
+        folderWith({
+          ...Object.fromEntries(others.map((path) => [path, ""])),
+          [first]: source,
+        }),
+      );
+      return status;
+    }),
+    [0, 1],
+  );
+});
+
 test("says that the folder of the sources was not given, and exits with 2, when it is started without --sources, with --sources without a value, with an option that it does not know or with an argument without an option", () => {
   const folder = folderWith({ "main.tf": MAIN_WITHOUT_A_FAULT });
   const starts = [
@@ -555,6 +602,23 @@ test("says that terraform was not found, and exits with 2, when the terraform of
       }),
     ),
     { status: 2, firstLine: "terraform was not found" },
+  );
+});
+
+test("says that terraform could not be started, and exits with 2, when it is gone after it gave its version", () => {
+  const programs = [
+    programNamed("git", String.raw`printf 'main.tf\0'`),
+    terraformThatAnswers('/bin/rm "$0"'),
+  ];
+  assert.deepEqual(
+    whatStopped(
+      lintStartedIn(folderWith({ "main.tf": MAIN_WITHOUT_A_FAULT }), {
+        variables: {
+          PATH: programs.map((program) => dirname(program)).join(":"),
+        },
+      }),
+    ),
+    { status: 2, firstLine: "terraform could not be started" },
   );
 });
 
@@ -805,7 +869,11 @@ test("the files of the lint of Terraform in code-checks: the command, its settin
   const files = spawnSync(
     "git",
     ["ls-files", "--cached", "--others", "--exclude-standard"],
-    { cwd: codeChecks, encoding: "utf8" },
+    {
+      cwd: codeChecks,
+      encoding: "utf8",
+      env: variablesWithoutThoseOfACommandOfGit(),
+    },
   ).stdout.split("\n");
   const ofTheLint = [
     "scripts/lint-terraform.ts",
