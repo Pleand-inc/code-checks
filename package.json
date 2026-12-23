@@ -1,6 +1,7 @@
 {
   "name": "code-checks",
   "private": true,
+  "license": "(MIT OR Apache-2.0)",
   "type": "module",
   "exports": {
     "./lint/*": "./lint/*.ts",
