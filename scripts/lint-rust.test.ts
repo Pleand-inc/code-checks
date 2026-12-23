@@ -91,6 +91,7 @@ function lintStartedIn(
   );
   return {
     status: run.status,
+    places,
     reported: Array.from(new Set(places)).toSorted(),
     output: `${run.stdout}${run.stderr}`,
   };
@@ -509,6 +510,185 @@ test("reports a function of four parameters and a method of a receiver and three
       ),
     ).reported,
     linesOf("src/main.rs", [8, 13].map(line.of)),
+  );
+});
+
+const ALLOCATOR = [
+  "#[global_allocator]",
+  "static SYSTEM: std::alloc::System = std::alloc::System;",
+];
+
+test("prints nothing and exits with 0 on a crate whose tests set an allocator, for which the compiler writes a function of four parameters", () => {
+  const { status, output } = lintStartedIn(
+    crateWith({
+      "src/lib.rs": "",
+      "tests/memory.rs": text(...ALLOCATOR),
+    }),
+  );
+  assert.deepEqual({ status, output }, { status: 0, output: "" });
+});
+
+test("goes on to the tests of a crate whose library sets an allocator, and prints their fault alone", () => {
+  assert.deepEqual(
+    faultsOf(
+      crateWith({
+        "src/lib.rs": text(...ALLOCATOR),
+        "tests/widening.rs": text(
+          "#[test]",
+          "fn widens() {",
+          "    assert_eq!(1_usize as u64, 1);",
+          "}",
+        ),
+      }),
+    ),
+    { status: 1, reported: ["tests/widening.rs:3"] },
+  );
+});
+
+test("reports a function of four parameters inside the value of an allocator and one after it, and not the allocator", () => {
+  assert.deepEqual(
+    faultsOf(
+      crateWith({
+        "src/lib.rs": text(
+          "#[global_allocator]",
+          "static SYSTEM: std::alloc::System = {",
+          "    const fn chosen(_: u8, _: u8, _: u8, _: u8) -> std::alloc::System {",
+          "        std::alloc::System",
+          "    }",
+          "    chosen(1, 2, 3, 4)",
+          "};",
+          "",
+          "pub fn printed(one: u8, two: u8, three: u8, four: u8) {",
+          '    println!("{one}{two}{three}{four}");',
+          "}",
+        ),
+      }),
+    ),
+    { status: 1, reported: linesOf("src/lib.rs", [3, 9].map(line.of)) },
+  );
+});
+
+test("reports a function of four parameters that a macro of the crate writes, at its line in the macro, beside the macro that the text reports", () => {
+  assert.deepEqual(
+    faultsOf(
+      crateWith({
+        "src/lib.rs": text(
+          "macro_rules! printing {",
+          "    ($name:ident) => {",
+          "        pub fn $name(one: u8, two: u8, three: u8, four: u8) {",
+          '            println!("{one}{two}{three}{four}");',
+          "        }",
+          "    };",
+          "}",
+          "",
+          "printing!(printed);",
+        ),
+      }),
+    ),
+    { status: 1, reported: linesOf("src/lib.rs", [1, 3].map(line.of)) },
+  );
+});
+
+test("prints a fault of a library once that cargo gives twice, for the library and for the build of its tests", () => {
+  const { status, places } = lintStartedIn(
+    crateWith({
+      "src/lib.rs": text(
+        "pub fn printed(one: u8, two: u8, three: u8, four: u8) {",
+        '    println!("{one}{two}{three}{four}");',
+        "}",
+        "",
+        "#[cfg(test)]",
+        "mod tests {",
+        "    #[test]",
+        "    fn prints() {",
+        "        super::printed(1, 2, 3, 4);",
+        "    }",
+        "}",
+      ),
+    }),
+  );
+  assert.deepEqual({ status, places }, { status: 1, places: ["src/lib.rs:1"] });
+});
+
+test("prints a fault of a library once when a fault of the same lint stands above it in code of the tests, so that cargo words it in two ways", () => {
+  const { status, places } = lintStartedIn(
+    crateWith({
+      "src/lib.rs": text(
+        "#[cfg(test)]",
+        "fn shown(one: u8, two: u8, three: u8, four: u8) {",
+        '    println!("{one}{two}{three}{four}");',
+        "}",
+        "",
+        "pub fn printed(one: u8, two: u8, three: u8, four: u8) {",
+        '    println!("{one}{two}{three}{four}");',
+        "}",
+        "",
+        "#[cfg(test)]",
+        "mod tests {",
+        "    #[test]",
+        "    fn shows() {",
+        "        super::shown(1, 2, 3, 4);",
+        "    }",
+        "}",
+      ),
+    }),
+  );
+  assert.deepEqual(
+    { status, places: places.toSorted() },
+    { status: 1, places: ["src/lib.rs:2", "src/lib.rs:6"] },
+  );
+});
+
+test("prints a warning of the compiler in a dependency that stands outside the workspace, and exits with 1", () => {
+  const { status, output } = lintStartedIn(
+    crateWith({
+      "Cargo.toml": text(
+        manifestOf("crate-of-a-test"),
+        "[dependencies]",
+        'beside = { path = "beside" }',
+      ),
+      "src/lib.rs": "",
+      "beside/Cargo.toml": manifestOf("beside"),
+      "beside/src/lib.rs": text("fn never_called() {}"),
+    }),
+  );
+  assert.deepEqual(
+    { status, namesTheFunction: output.includes("`never_called`") },
+    { status: 1, namesTheFunction: true },
+  );
+});
+
+test("prints every fault of a crate whose messages take more than the megabyte that Node keeps of the output of a program by itself", () => {
+  const lines = Array.from({ length: 700 }, (_, index) => line.of(index + 1));
+  assert.deepEqual(
+    faultsOf(
+      crateWith({
+        "src/lib.rs": text(
+          ...lines.map(
+            (each) =>
+              `pub fn printed_${plain(each)}(_: u8, _: u8, _: u8, _: u8) {}`,
+          ),
+        ),
+      }),
+    ),
+    { status: 1, reported: linesOf("src/lib.rs", lines) },
+  );
+});
+
+test("prints the message of cargo, and exits with 1, when Clippy cannot start because the manifest names a dependency that is not there", () => {
+  const { status, output } = lintStartedIn(
+    crateWith({
+      "Cargo.toml": text(
+        manifestOf("crate-of-a-test"),
+        "[dependencies]",
+        'gone = { path = "gone" }',
+      ),
+      "src/lib.rs": "",
+    }),
+  );
+  assert.deepEqual(
+    { status, namesTheDependency: output.includes("`gone`") },
+    { status: 1, namesTheDependency: true },
   );
 });
 
