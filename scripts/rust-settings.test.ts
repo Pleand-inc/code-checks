@@ -20,10 +20,20 @@ test("the levels: each level becomes its flag before its lint, in the order of t
       JSON.stringify([
         { lint: "warnings", level: "deny" },
         { lint: "clippy::missing_errors_doc", level: "allow" },
+        { lint: "clippy::too_many_arguments", level: "force-warn" },
         { lint: "unsafe_code", level: "forbid" },
       ]),
     ),
-    ["-D", "warnings", "-A", "clippy::missing_errors_doc", "-F", "unsafe_code"],
+    [
+      "-D",
+      "warnings",
+      "-A",
+      "clippy::missing_errors_doc",
+      "--force-warn",
+      "clippy::too_many_arguments",
+      "-F",
+      "unsafe_code",
+    ],
   );
 });
 
@@ -41,7 +51,7 @@ test("the levels: a lint that is left out gets no flag, and the others keep thei
   );
 });
 
-test("the levels: a level outside the three, a lint without a name and a key outside the two are refused", () => {
+test("the levels: a level outside the four, a lint without a name and a key outside the two are refused", () => {
   for (const row of [
     { lint: "warnings", level: "warn" },
     { lint: "", level: "deny" },
@@ -51,11 +61,11 @@ test("the levels: a level outside the three, a lint without a name and a key out
   }
 });
 
-test("the levels of code-checks: warnings and the group pedantic denied, its two lints of documentation allowed after it, and every other lint forbidden", () => {
+test("the levels of code-checks: warnings and the group pedantic denied, its two lints of documentation allowed after it, the count of parameters a warning that nothing lowers, and every other lint forbidden", () => {
   const flags = argumentsOfTheLevels(
     readFileSync(join(settings, "lints.json"), "utf8"),
   );
-  assert.deepEqual(flags.slice(0, 8), [
+  assert.deepEqual(flags.slice(0, 10), [
     "-D",
     "warnings",
     "-D",
@@ -64,10 +74,12 @@ test("the levels of code-checks: warnings and the group pedantic denied, its two
     "clippy::missing_errors_doc",
     "-A",
     "clippy::missing_panics_doc",
+    "--force-warn",
+    "clippy::too_many_arguments",
   ]);
   assert.deepEqual(
-    flags.slice(8).filter((_word, index) => index % 2 === 0),
-    Array.from({ length: (flags.length - 8) / 2 }, () => "-F"),
+    flags.slice(10).filter((_word, index) => index % 2 === 0),
+    Array.from({ length: (flags.length - 10) / 2 }, () => "-F"),
   );
 });
 

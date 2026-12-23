@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 
+import { textsToPrintFrom } from "code-checks/scripts/clippy-messages";
 import {
   argumentsOfTheLevels,
   settingsOfItsOwnIn,
@@ -88,14 +89,16 @@ function faultsOfTheTextFor(folder: string) {
   );
 }
 
-function statusOfClippyOn(manifest: string) {
-  return spawnSync(
+function runOfClippyOn(manifest: string) {
+  const { status, stdout } = spawnSync(
     "cargo",
     [
       "clippy",
       "--quiet",
       "--workspace",
       "--all-targets",
+      "--message-format",
+      "json",
       "--manifest-path",
       manifest,
       "--",
@@ -104,17 +107,24 @@ function statusOfClippyOn(manifest: string) {
         options["allow-index"] === true ? LINT_OF_AN_INDEX : undefined,
       ),
     ],
-    { stdio: "inherit", env: { ...process.env, CLIPPY_CONF_DIR: settings } },
-  ).status;
+    {
+      encoding: "utf8",
+      env: { ...process.env, CLIPPY_CONF_DIR: settings },
+      maxBuffer: Infinity,
+      stdio: ["inherit", "pipe", "inherit"],
+    },
+  );
+  return { status, messages: textsToPrintFrom(stdout) };
 }
 
 function statusOfTheLintOf(manifest: string) {
-  const status = statusOfClippyOn(manifest);
+  const { status, messages } = runOfClippyOn(manifest);
+  process.stderr.write(messages.join(""));
   const faults = faultsOfTheTextFor(dirname(manifest));
   if (faults.length > 0) {
     console.log(faults.join("\n"));
   }
-  return status === 0 && faults.length === 0 ? 0 : 1;
+  return status === 0 && messages.length === 0 && faults.length === 0 ? 0 : 1;
 }
 
 try {

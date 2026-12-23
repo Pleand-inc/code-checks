@@ -16,6 +16,10 @@
     "level": "allow"
   },
   {
+    "lint": "clippy::too_many_arguments",
+    "level": "force-warn"
+  },
+  {
     "lint": "unsafe_code",
     "level": "forbid"
   },
