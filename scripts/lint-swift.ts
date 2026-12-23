@@ -61,6 +61,9 @@ function statusOf(tool: string, words: string[], folder: string) {
   if (run.error !== undefined) {
     throw new Error(`${tool} could not be started\n${run.error.message}`);
   }
+  if (run.signal !== null) {
+    throw new Error(`${tool} was ended by the signal ${run.signal}`);
+  }
   return run.status;
 }
 

@@ -16,6 +16,7 @@ import {
 import { startedByTheHookOf } from "code-checks/scripts/hook-of-a-test";
 import { programNamed } from "code-checks/scripts/ledger-of-a-test";
 import {
+  emptyFilesWithTwoMillionBytesOfPaths,
   gitOfATestIn,
   leaveInAnOpenMerge,
   repositoryOfGitWith,
@@ -374,6 +375,18 @@ test("exits with 1 when the first of two commands of swift format alone finds a 
   );
 });
 
+test("reads the one Swift file of a folder whose other files take more than two million bytes of paths", () => {
+  assert.deepEqual(
+    faultsOf(
+      repositoryOfGitWith({
+        ...emptyFilesWithTwoMillionBytesOfPaths(),
+        "main.swift": FUNCTION_WHOSE_RESULT_MAY_BE_DROPPED,
+      }),
+    ),
+    { status: 1, reported: ["main.swift:1"] },
+  );
+});
+
 test("builds no program: the folder holds the files that it held before the start", () => {
   const folder = repositoryOfGitWith({
     "main.swift": MAIN_THAT_PRINTS,
@@ -473,6 +486,61 @@ test("says that swift format was not found, and exits with 2, when the swift of 
       }),
     ),
     { status: 2, firstLine: "swift format was not found" },
+  );
+});
+
+function outputWithThePrograms(scripts: Record<string, string>) {
+  const programs = Object.entries({ git: GIT_THAT_LISTS_MAIN, ...scripts });
+  const { status, output } = lintStartedIn(
+    folderWhoseMainIs("let price = try? load()"),
+    {
+      variables: {
+        PATH: programs
+          .map(([name, lines]) => dirname(programNamed(name, lines)))
+          .join(":"),
+      },
+    },
+  );
+  return { status, output };
+}
+
+test("says that swiftc was not found, and exits with 2, when the swiftc of PATH gives no version", () => {
+  assert.deepEqual(
+    outputWithThePrograms({ swiftc: "exit 1", swift: "exit 0" }),
+    { status: 2, output: "swiftc was not found\n" },
+  );
+});
+
+test("asks for the version of each of the two tools before it lints: without swiftc or without swift it prints no fault of the text and starts no swiftc on the files", () => {
+  assert.deepEqual(
+    [
+      outputWithThePrograms({}),
+      outputWithThePrograms({ swiftc: "echo started" }),
+    ],
+    [
+      { status: 2, output: "swiftc was not found\n" },
+      { status: 2, output: "swift format was not found\n" },
+    ],
+  );
+});
+
+const ENDS_ITSELF_ON_THE_FILES = text(
+  'case " $* " in',
+  '  *" --version "*) exit 0 ;;',
+  "esac",
+  "kill -KILL $$",
+);
+
+test("says which tool was ended by which signal, and exits with 2, when a signal ends swiftc or swift format on the files", () => {
+  assert.deepEqual(
+    [
+      { swiftc: ENDS_ITSELF_ON_THE_FILES, swift: "exit 0" },
+      { swiftc: "exit 0", swift: ENDS_ITSELF_ON_THE_FILES },
+    ].map(outputWithThePrograms),
+    [
+      { status: 2, output: "swiftc was ended by the signal SIGKILL\n" },
+      { status: 2, output: "swift format was ended by the signal SIGKILL\n" },
+    ],
   );
 });
 

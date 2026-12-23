@@ -630,7 +630,7 @@ export const entries = [
     path: "scripts/repository-of-a-test.ts",
     layer: "H",
     summary:
-      "Gives the tests a git repository, a branch of one or a linked worktree with the files that they ask for, runs their git commands in it as code-checks without hooks, signing or the variables of a command of git, leaves a file of it in an open merge, and gives a copy of code-checks whose programs of node_modules/.bin stand in for the real ones.",
+      "Gives the tests a git repository, a branch of one or a linked worktree with the files that they ask for, runs their git commands in it as code-checks without hooks, signing or the variables of a command of git, leaves a file of it in an open merge, gives empty files whose paths take more than two million bytes, and gives a copy of code-checks whose programs of node_modules/.bin stand in for the real ones.",
     owns: ["scripts/repository-of-a-test.test.ts"],
     waits: [
       {

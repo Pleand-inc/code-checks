@@ -31,6 +31,7 @@ import {
 } from "code-checks/scripts/ledger-of-a-test";
 import { statusAtTheEndOf } from "code-checks/scripts/process-of-a-test";
 import {
+  emptyFilesWithTwoMillionBytesOfPaths,
   gitOfATestIn,
   leaveInAnOpenMerge,
   repositoryOfGitWith,
@@ -547,6 +548,19 @@ test("exits with 1 when the first of two commands of terraform fmt alone finds a
   );
 });
 
+test("reads the one .tf file of a folder whose other files take more than two million bytes of paths", () => {
+  assert.deepEqual(
+    printedAndStatus(
+      repositoryOfGitWith({
+        ...emptyFilesWithTwoMillionBytesOfPaths(),
+        "main.tf": OUT_OF_THE_FORM,
+      }),
+      ["main.tf"],
+    ),
+    { status: 1, printed: ["main.tf"] },
+  );
+});
+
 test("says that the folder of the sources was not given, and exits with 2, when it is started without --sources, with --sources without a value, with an option that it does not know or with an argument without an option", () => {
   const folder = folderWith({ "main.tf": MAIN_WITHOUT_A_FAULT });
   const starts = [
@@ -619,6 +633,26 @@ test("says that terraform could not be started, and exits with 2, when it is gon
       }),
     ),
     { status: 2, firstLine: "terraform could not be started" },
+  );
+});
+
+test("says that terraform was ended by a signal, and exits with 2, when the signal ends its fmt, its init or its validate", () => {
+  const folder = folderWith({ "main.tf": RESOURCE_WITH_A_PROVISIONER });
+  const words = ["fmt", "init", "validate"];
+  assert.deepEqual(
+    words.map((word) => {
+      const terraform = terraformThatAnswers(
+        `[ "$1" != ${word} ] || kill -KILL $$`,
+      );
+      const { status, output } = lintStartedIn(folder, {
+        variables: { PATH: pathWith(terraform) },
+      });
+      return { status, output };
+    }),
+    words.map(() => ({
+      status: 2,
+      output: "terraform was ended by the signal SIGKILL\n",
+    })),
   );
 });
 
