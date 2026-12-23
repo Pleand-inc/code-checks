@@ -6,6 +6,21 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import {
+  optionThatIgnores,
+  programsThatWriteDownTheirVariables,
+  settingsForEachCommandThatIgnore,
+  variablesOfACommandOfGit,
+  variablesThatNameAnotherRepository,
+} from "code-checks/scripts/git-variables-of-a-test";
+import { startedByTheHookOf } from "code-checks/scripts/hook-of-a-test";
+import { withVariables } from "code-checks/scripts/ledger-of-a-test";
+import {
+  gitOfATestIn,
+  leaveInAnOpenMerge,
+  worktreeOfGitWith,
+} from "code-checks/scripts/repository-of-a-test";
+
 const script = fileURLToPath(new URL("find-comments.ts", import.meta.url));
 
 type TextByPath = Record<string, string>;
@@ -26,8 +41,8 @@ function writeFiles(root: string, files: TextByPath) {
 
 function trackedRepository(files: TextByPath) {
   const root = folderWith(files);
-  spawnSync("git", ["init", "--quiet"], { cwd: root });
-  spawnSync("git", ["add", "--all"], { cwd: root });
+  gitOfATestIn(root, ["init", "--quiet"]);
+  gitOfATestIn(root, ["add", "--all"]);
   return root;
 }
 
@@ -86,6 +101,90 @@ test("prints file and line of each comment in a file that git does not ignore, o
     ],
     firstLineOfError: "",
   });
+});
+
+const COMMENT = "; one\n";
+
+const NO_COMMENT = "(list 1)\n";
+
+const COMMENT_ON_THE_FIRST_LINE_OF_INIT = {
+  status: 1,
+  reported: ["init.scm:1"],
+  firstLineOfError: "",
+};
+
+test("does not read, in a hook of a linked worktree, a file that the .gitignore at its top names, with --root and in the folder without it", () => {
+  const worktree = worktreeOfGitWith({
+    ".gitignore": "made\n",
+    "config/init.scm": NO_COMMENT,
+  });
+  writeFiles(worktree, { "config/made/list.scm": COMMENT });
+  const command = [process.execPath, script];
+  assert.deepEqual(
+    [
+      startedByTheHookOf(worktree, [...command, "--root", "config"]),
+      startedByTheHookOf(worktree, command, { folder: "config" }),
+    ],
+    [
+      { status: 0, stdout: "", stderr: "" },
+      { status: 0, stdout: "", stderr: "" },
+    ],
+  );
+});
+
+test("reads the files of the folder when variables of git name another repository, its files or its index, or the three", () => {
+  const repository = trackedRepository({ "config/init.scm": COMMENT });
+  writeFiles(repository, { "config/.gitignore": "init.scm\n" });
+  const others = variablesThatNameAnotherRepository();
+  assert.deepEqual(
+    others.map((variables) =>
+      withVariables(variables, () => findComments(join(repository, "config"))),
+    ),
+    others.map(() => COMMENT_ON_THE_FIRST_LINE_OF_INIT),
+  );
+});
+
+test("reads a file that a setting of the one commit whose hook starts it ignores", () => {
+  const worktree = worktreeOfGitWith({ "init.scm": NO_COMMENT });
+  writeFiles(worktree, { "new.scm": COMMENT });
+  const { key, value } = optionThatIgnores("new.scm");
+  assert.deepEqual(
+    startedByTheHookOf(worktree, [process.execPath, script], {
+      optionsOfGit: ["-c", `${key}=${value}`],
+    }),
+    { status: 1, stdout: "new.scm:1\n", stderr: "" },
+  );
+});
+
+test("gives git none of the variables of a command of git", () => {
+  const root = trackedRepository({ "init.scm": NO_COMMENT });
+  const { path, writtenDown } = programsThatWriteDownTheirVariables(["git"]);
+  const { status } = withVariables(
+    { ...variablesOfACommandOfGit(), PATH: path },
+    () => findComments(root),
+  );
+  assert.deepEqual(
+    { status, writtenDown: writtenDown() },
+    { status: 0, writtenDown: { git: [] } },
+  );
+});
+
+test("does not read a file that the settings of git for each command ignore, those of GIT_CONFIG_GLOBAL and those of GIT_CONFIG_COUNT", () => {
+  const root = trackedRepository({ "init.scm": NO_COMMENT });
+  writeFiles(root, { "new.scm": COMMENT });
+  const nothing = { status: 0, reported: [], firstLineOfError: "" };
+  assert.deepEqual(
+    settingsForEachCommandThatIgnore("new.scm").map((variables) =>
+      withVariables(variables, () => findComments(root)),
+    ),
+    [nothing, nothing],
+  );
+});
+
+test("prints a line once while a merge of its file is open", () => {
+  const root = trackedRepository({ "init.scm": COMMENT });
+  leaveInAnOpenMerge(root, "init.scm");
+  assert.deepEqual(findComments(root), COMMENT_ON_THE_FIRST_LINE_OF_INIT);
 });
 
 test("exits with 2 and says that git failed when git cannot list the files of the folder", () => {

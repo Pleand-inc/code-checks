@@ -7,6 +7,7 @@ import {
   gitOfATestIn,
   repositoryOfGitWith,
 } from "code-checks/scripts/repository-of-a-test";
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 import { branch, commit } from "code-checks/values/git";
 
 const OF_40_DIGITS = "0123456789abcdef0123456789abcdef01234567";
@@ -56,12 +57,17 @@ const namesThatGitRefuses = [
 ];
 
 function printedByGitIn(root: string, words: string[]) {
-  return spawnSync("git", words, { cwd: root, encoding: "utf8" }).stdout;
+  return spawnSync("git", words, {
+    cwd: root,
+    encoding: "utf8",
+    env: variablesWithoutThoseOfACommandOfGit(),
+  }).stdout;
 }
 
 function isTakenByGit(name: string) {
   const { status } = spawnSync("git", ["check-ref-format", "--branch", name], {
     cwd: tmpdir(),
+    env: variablesWithoutThoseOfACommandOfGit(),
   });
   assert.notEqual(status, null);
   return status === 0;

@@ -9,6 +9,7 @@ import {
   repositoryOfGitWith,
   writeFilesIn,
 } from "code-checks/scripts/repository-of-a-test";
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 
 const codeChecks = join(import.meta.dirname, "..");
 const check = join(import.meta.dirname, "check-the-commit-of-principles.ts");
@@ -39,7 +40,11 @@ function git(root: string, ...words: string[]) {
       "commit.gpgsign=false",
       ...words,
     ],
-    { cwd: root, encoding: "utf8" },
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: variablesWithoutThoseOfACommandOfGit(),
+    },
   );
 }
 

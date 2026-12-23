@@ -6,10 +6,20 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import {
+  optionThatIgnores,
+  programsThatWriteDownTheirVariables,
+  settingsForEachCommandThatIgnore,
+  variablesOfACommandOfGit,
+  variablesThatNameAnotherRepository,
+} from "code-checks/scripts/git-variables-of-a-test";
+import { startedByTheHookOf } from "code-checks/scripts/hook-of-a-test";
 import { programNamed } from "code-checks/scripts/ledger-of-a-test";
 import {
   gitOfATestIn,
+  leaveInAnOpenMerge,
   repositoryOfGitWith,
+  worktreeOfGitWith,
   writeFilesIn,
 } from "code-checks/scripts/repository-of-a-test";
 import * as z from "zod";
@@ -183,6 +193,187 @@ test("does not read a tracked file that is gone from the folder, or a file of an
   assert.deepEqual(faultsOf(folder), { status: 0, reported: [] });
 });
 
+const FUNCTION_WHOSE_RESULT_MAY_BE_DROPPED = text(
+  "@discardableResult",
+  "func tripled() -> Int { 3 }",
+);
+
+test("does not read, in a hook of a linked worktree, a file that the .gitignore at its top names", () => {
+  const worktree = worktreeOfGitWith({
+    ".gitignore": "made\n",
+    "sources/main.swift": MAIN_THAT_PRINTS,
+    "sources/doubled.swift": DOUBLED,
+  });
+  writeFilesIn(worktree, {
+    "sources/made/list.swift": text("let price = try? load()"),
+  });
+  assert.deepEqual(
+    startedByTheHookOf(worktree, [
+      process.execPath,
+      script,
+      "--sources",
+      "sources",
+    ]),
+    { status: 0, stdout: "", stderr: "" },
+  );
+});
+
+test("reads the files of the folder when variables of git name another repository, its files or its index, or the three", () => {
+  const repository = repositoryOfGitWith({
+    "sources/main.swift": FUNCTION_WHOSE_RESULT_MAY_BE_DROPPED,
+  });
+  gitOfATestIn(repository, ["add", "-A"]);
+  writeFilesIn(repository, { "sources/.gitignore": "main.swift\n" });
+  const words = ["--sources", "sources"];
+  const others = variablesThatNameAnotherRepository();
+  assert.deepEqual(
+    others.map((variables) => {
+      const { status, reported } = lintStartedIn(repository, {
+        words,
+        variables,
+      });
+      return { status, reported };
+    }),
+    others.map(() => ({ status: 1, reported: ["main.swift:1"] })),
+  );
+});
+
+test("reads a file that a setting of the one commit whose hook starts it ignores", () => {
+  const worktree = worktreeOfGitWith({
+    "main.swift": MAIN_THAT_PRINTS,
+    "doubled.swift": DOUBLED,
+  });
+  writeFilesIn(worktree, { "new.swift": FUNCTION_WHOSE_RESULT_MAY_BE_DROPPED });
+  const { key, value } = optionThatIgnores("new.swift");
+  assert.deepEqual(
+    startedByTheHookOf(worktree, [process.execPath, script, "--sources", "."], {
+      optionsOfGit: ["-c", `${key}=${value}`],
+    }),
+    { status: 1, stdout: "new.swift:1: @discardableResult\n", stderr: "" },
+  );
+});
+
+function whatIsWrittenDownBy(programs: string[]) {
+  const { path, writtenDown } = programsThatWriteDownTheirVariables(programs);
+  const { status } = lintStartedIn(folderWhoseMainIs("print(1)"), {
+    variables: { ...variablesOfACommandOfGit(), PATH: path },
+  });
+  return { status, writtenDown: writtenDown() };
+}
+
+test("gives git none of the variables of a command of git", () => {
+  assert.deepEqual(whatIsWrittenDownBy(["git"]), {
+    status: 0,
+    writtenDown: { git: [] },
+  });
+});
+
+test("gives swiftc and swift none of the variables of a command of git", () => {
+  assert.deepEqual(whatIsWrittenDownBy(["swiftc", "swift"]), {
+    status: 0,
+    writtenDown: { swiftc: [], swift: [] },
+  });
+});
+
+test("does not read a file that the settings of git for each command ignore, those of GIT_CONFIG_GLOBAL and those of GIT_CONFIG_COUNT", () => {
+  const folder = repositoryOfGitWith({
+    "main.swift": MAIN_THAT_PRINTS,
+    "doubled.swift": DOUBLED,
+    "new.swift": FUNCTION_WHOSE_RESULT_MAY_BE_DROPPED,
+  });
+  assert.deepEqual(
+    settingsForEachCommandThatIgnore("new.swift").map((variables) => {
+      const { status, output } = lintStartedIn(folder, { variables });
+      return { status, output };
+    }),
+    [
+      { status: 0, output: "" },
+      { status: 0, output: "" },
+    ],
+  );
+});
+
+test("gives a file to each tool once while a merge of it is open", () => {
+  const folder = repositoryOfGitWith({
+    "main.swift": MAIN_THAT_PRINTS,
+    "doubled.swift": DOUBLED,
+  });
+  leaveInAnOpenMerge(folder, "main.swift");
+  const { status, output } = lintStartedIn(folder);
+  assert.deepEqual({ status, output }, { status: 0, output: "" });
+});
+
+const LONG_NAME = "a".repeat(200);
+
+const LONG_FOLDER = [LONG_NAME, LONG_NAME, LONG_NAME].join("/");
+
+const PATHS_THAT_NO_ONE_COMMAND_TAKES = Array.from(
+  { length: 1_400 },
+  (_, index) => `${LONG_FOLDER}/${LONG_NAME}-${1_000 + index}.swift` as const,
+);
+
+const LAST_WITH_MARKS = String.raw`z 'one' "two" \three.swift`;
+
+const PLACE_OF_AN_ERROR = /^(.+\.swift:\d+):\d+: error: /gm;
+
+test("checks a folder whose paths take more than one command holds as one module, prints each fault of the two tools once and in the order of the files, and leaves no folder of its own in the temporary folder", () => {
+  const temporary = mkdtempSync(join(tmpdir(), "code-checks-tmpdir-"));
+  const [first] = PATHS_THAT_NO_ONE_COMMAND_TAKES;
+  const { status, output } = lintStartedIn(
+    repositoryOfGitWith({
+      ...Object.fromEntries(
+        PATHS_THAT_NO_ONE_COMMAND_TAKES.map((path) => [path, ""]),
+      ),
+      [first]: text(
+        "func one() -> Int {",
+        "  let unread = two()",
+        "    return two()",
+        "}",
+      ),
+      "main.swift": text("print(one())"),
+      [LAST_WITH_MARKS]: text("func two() -> Int {", "    2", "}"),
+    }),
+    { variables: { TMPDIR: temporary } },
+  );
+  assert.deepEqual(
+    {
+      long: PATHS_THAT_NO_ONE_COMMAND_TAKES.join("").length > 1_100_000,
+      status,
+      places: Array.from(
+        output.matchAll(PLACE_OF_AN_ERROR),
+        (place) => place[1],
+      ),
+      left: readdirSync(temporary).filter((name) =>
+        name.startsWith("lint-swift-"),
+      ),
+    },
+    {
+      long: true,
+      status: 1,
+      places: [`${first}:2`, `${first}:3`, `${LAST_WITH_MARKS}:2`],
+      left: [],
+    },
+  );
+});
+
+test("exits with 1 when the first of two commands of swift format alone finds a fault, and with 0 when none does, with a swiftc that finds none", () => {
+  const [first, ...others] = PATHS_THAT_NO_ONE_COMMAND_TAKES.slice(0, 200);
+  const swiftc = dirname(programNamed("swiftc", "exit 0"));
+  assert.deepEqual(
+    [text("print(1)"), text("  print(1)")].map((source) => {
+      const { status } = lintStartedIn(
+        repositoryOfGitWith({
+          ...Object.fromEntries(others.map((path) => [path, ""])),
+          [first]: source,
+        }),
+        { variables: { PATH: [swiftc, process.env.PATH].join(":") } },
+      );
+      return status;
+    }),
+    [0, 1],
+  );
+});
+
 test("builds no program: the folder holds the files that it held before the start", () => {
   const folder = repositoryOfGitWith({
     "main.swift": MAIN_THAT_PRINTS,
@@ -282,6 +473,34 @@ test("says that swift format was not found, and exits with 2, when the swift of 
       }),
     ),
     { status: 2, firstLine: "swift format was not found" },
+  );
+});
+
+const REMOVES_ITSELF = '/bin/rm "$0"';
+
+test("says that a tool could not be started, and exits with 2, when swiftc or swift is gone after it gave its version", () => {
+  assert.deepEqual(
+    [
+      { swiftc: REMOVES_ITSELF, swift: "exit 0" },
+      { swiftc: "exit 0", swift: REMOVES_ITSELF },
+    ].map((scripts) => {
+      const programs = [
+        programNamed("git", GIT_THAT_LISTS_MAIN),
+        programNamed("swiftc", scripts.swiftc),
+        programNamed("swift", scripts.swift),
+      ];
+      return whatStopped(
+        lintStartedIn(folderWhoseMainIs("print(1)"), {
+          variables: {
+            PATH: programs.map((program) => dirname(program)).join(":"),
+          },
+        }),
+      );
+    }),
+    [
+      { status: 2, firstLine: "swiftc could not be started" },
+      { status: 2, firstLine: "swift format could not be started" },
+    ],
   );
 });
 

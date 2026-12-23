@@ -99,6 +99,14 @@ test("a comment: one right after a character is found", () => {
   assert.deepEqual(commentLinesOfScheme(String.raw`#\a; after`), [1]);
 });
 
+test("a comment: one right after a name is found, and a ) inside it closes nothing", () => {
+  const code = text("(list width; note )", "1)");
+  assert.deepEqual(
+    { comments: commentLinesOfScheme(code), faults: faultsOf(code) },
+    { comments: [1], faults: [] },
+  );
+});
+
 const TEXTS_THAT_DO_NOT_END = [
   { kind: "string", start: '"a string' },
   { kind: "block", start: "#| a #| block |#" },
@@ -164,6 +172,7 @@ const FORMS_THAT_PASS = [
   "(lambda (a b . others) a)",
   "(lambda texts texts)",
   "(let ((a 1) (b 2) (c 3) (d 4)) a)",
+  "(let ((x 1)) (area x 2 3 4))",
   "(let* ((a 1) (b 2) (c 3) (d 4)) a)",
   "(letrec ((a 1) (b 2) (c 3) (d 4)) a)",
   "(area 1 2 3 4)",
@@ -176,6 +185,8 @@ const FORMS_THAT_PASS = [
   "(lambda (a #;#;b c d e) a)",
   String.raw`(lambda (a b) #\( #\) "(" |)|)`,
   "(if #t(area 1)(area 2))",
+  String.raw`(list #\( 1)`,
+  "(list '|a;b| 1)",
 ];
 
 for (const form of FORMS_THAT_PASS) {
@@ -192,6 +203,8 @@ const DATA = [
   "'(1 ,(lambda (a b c d) a))",
   "`(1 `(2 ,(lambda (a b c d) a)))",
   "#((lambda (a b c d) a))",
+  "#u8((lambda (a b c d) a))",
+  "`#((lambda (a b c d) a))",
   "'#0=(lambda (a b c d) a)",
   '"(lambda (a b c d) a)"',
   "; (lambda (a b c d) a)",
@@ -215,6 +228,7 @@ const TEMPLATES_THAT_TAKE_CODE = [
   "(quasiquote (1 (unquote-splicing (lambda (a b c d) a))))",
   "`(1 `(2 ,(3 ,(lambda (a b c d) a))))",
   "`(1 ',(lambda (a b c d) a))",
+  "`(1 (quote ,(lambda (a b c d) a)))",
   "`#(1 ,(lambda (a b c d) a))",
   "`#u8(1 ,(lambda (a b c d) a))",
 ];
@@ -224,6 +238,36 @@ for (const form of TEMPLATES_THAT_TAKE_CODE) {
     assert.deepEqual(faultsOf("(list 1)", form), [`2 ${PARAMETERS}`]);
   });
 }
+
+const FUNCTIONS_AFTER_A_LITERAL = [
+  String.raw`(list #\" (lambda (a b c d) a) #\")`,
+  String.raw`(list #\; (lambda (a b c d) a))`,
+  String.raw`(list #\( (lambda (a b c d) a))`,
+  "(list '|a;b| (lambda (a b c d) a))",
+];
+
+for (const form of FUNCTIONS_AFTER_A_LITERAL) {
+  test(`code after a literal: the function in ${form} is counted`, () => {
+    assert.deepEqual(faultsOf("(list 1)", form), [`2 ${PARAMETERS}`]);
+  });
+}
+
+test("a string goes on after a backslash at the end of its line and holds no code, and a function after it is refused", () => {
+  assert.deepEqual(
+    faultsOf(
+      '(define text "a \\',
+      '(lambda (a b c d) a)")',
+      "(lambda (a b c d) a)",
+    ),
+    [`3 ${PARAMETERS}`],
+  );
+});
+
+test("an unquote outside a template leaves the function inside it code", () => {
+  assert.deepEqual(faultsOf("(unquote (lambda (a b c d) a))"), [
+    `1 ${PARAMETERS}`,
+  ]);
+});
 
 test("code after data: a mark holds the one form after it, and the form after that is code", () => {
   assert.deepEqual(faultsOf("(list 'a", "  (lambda (a b c d) a))"), [
@@ -239,6 +283,12 @@ test("the interpreter line at the start holds no code, whatever its characters, 
     ],
     [[`2 ${PARAMETERS}`], [`2 ${FORM_WITHOUT_AN_END}`]],
   );
+});
+
+test("a directive on the first line, such as #!fold-case, is no interpreter line, and the function after it is refused", () => {
+  assert.deepEqual(faultsOf("#!fold-case (lambda (a b c d) a)"), [
+    `1 ${PARAMETERS}`,
+  ]);
 });
 
 test("a form that does not end: the first one at the top is the one fault, not one inside it, and no parameters are counted", () => {
@@ -269,8 +319,11 @@ test("a ) that closes nothing: the first one is the one fault, before a string t
   );
 });
 
-test("a mark right before a ) holds nothing, and the ) closes the form around it", () => {
-  assert.deepEqual(faultsOf("(list 1 ')", "(list 1 #;)", "(list 1)"), []);
+test("each mark right before a ) holds nothing, and the ) closes the form around them", () => {
+  assert.deepEqual(
+    faultsOf("(list 1 ')", "(list 1 #;)", "(list 1 '')", "(list 1)"),
+    [],
+  );
 });
 
 test("what the language reports is no fault: a form and a name that nothing defines, an assignment, a wrong kind and a body that is not indented", () => {

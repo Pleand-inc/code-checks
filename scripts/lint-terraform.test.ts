@@ -17,13 +17,27 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { programNamed } from "code-checks/scripts/ledger-of-a-test";
+import {
+  optionThatIgnores,
+  programsThatWriteDownTheirVariables,
+  settingsForEachCommandThatIgnore,
+  variablesOfACommandOfGit,
+  variablesThatNameAnotherRepository,
+} from "code-checks/scripts/git-variables-of-a-test";
+import { startedByTheHookOf } from "code-checks/scripts/hook-of-a-test";
+import {
+  programNamed,
+  withVariables,
+} from "code-checks/scripts/ledger-of-a-test";
 import { statusAtTheEndOf } from "code-checks/scripts/process-of-a-test";
 import {
   gitOfATestIn,
+  leaveInAnOpenMerge,
   repositoryOfGitWith,
+  worktreeOfGitWith,
   writeFilesIn,
 } from "code-checks/scripts/repository-of-a-test";
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 
 const script = fileURLToPath(new URL("lint-terraform.ts", import.meta.url));
 
@@ -340,6 +354,199 @@ test("does not read a tracked file that is gone from the folder", () => {
   assert.equal(lintStartedIn(folder).status, 0);
 });
 
+const OUT_OF_THE_FORM = text("locals {", " a = 1", "}");
+
+test("does not read, in a hook of a linked worktree, a file that the .gitignore at its top names", () => {
+  const worktree = worktreeOfGitWith({
+    ".gitignore": "made\n",
+    "servers/terraform.tf": VERSION_OF_TERRAFORM,
+  });
+  writeFilesIn(worktree, { "servers/made/list.tf": OUT_OF_THE_FORM });
+  const { status, stdout } = startedByTheHookOf(worktree, [
+    process.execPath,
+    script,
+    "--sources",
+    "servers",
+  ]);
+  assert.deepEqual(
+    { status, printed: stdout.includes("made/list.tf") },
+    { status: 0, printed: false },
+  );
+});
+
+test("reads the files of the folder when variables of git name another repository, its files or its index, or the three", () => {
+  const repository = repositoryOfGitWith({
+    "servers/terraform.tf": VERSION_OF_TERRAFORM,
+    "servers/main.tf": OUT_OF_THE_FORM,
+  });
+  gitOfATestIn(repository, ["add", "-A"]);
+  writeFilesIn(repository, { "servers/.gitignore": "main.tf\n" });
+  const words = ["--sources", "servers"];
+  const others = variablesThatNameAnotherRepository();
+  assert.deepEqual(
+    others.map((variables) => {
+      const { status, lines } = lintStartedIn(repository, { words, variables });
+      return { status, printed: lines.includes("main.tf") };
+    }),
+    others.map(() => ({ status: 1, printed: true })),
+  );
+});
+
+test("reads a file that a setting of the one commit whose hook starts it ignores", () => {
+  const worktree = worktreeOfGitWith({ "terraform.tf": VERSION_OF_TERRAFORM });
+  writeFilesIn(worktree, { "new.tf": OUT_OF_THE_FORM });
+  const { key, value } = optionThatIgnores("new.tf");
+  const { status, stdout } = startedByTheHookOf(
+    worktree,
+    [process.execPath, script, "--sources", "."],
+    { optionsOfGit: ["-c", `${key}=${value}`] },
+  );
+  assert.deepEqual(
+    { status, printed: stdout.split("\n").includes("new.tf") },
+    { status: 1, printed: true },
+  );
+});
+
+function whatIsWrittenDownBy(program: string) {
+  const { path, writtenDown } = programsThatWriteDownTheirVariables([program]);
+  const { status } = lintStartedIn(folderWith({}), {
+    variables: { ...variablesOfACommandOfGit(), PATH: path },
+  });
+  return { status, writtenDown: writtenDown() };
+}
+
+test("gives git none of the variables of a command of git", () => {
+  assert.deepEqual(whatIsWrittenDownBy("git"), {
+    status: 0,
+    writtenDown: { git: [] },
+  });
+});
+
+test("gives terraform none of the variables of a command of git", () => {
+  assert.deepEqual(whatIsWrittenDownBy("terraform"), {
+    status: 0,
+    writtenDown: { terraform: [] },
+  });
+});
+
+test("does not read a file that the settings of git for each command ignore, those of GIT_CONFIG_GLOBAL and those of GIT_CONFIG_COUNT", () => {
+  const folder = folderWith({ "new.tf": OUT_OF_THE_FORM });
+  assert.deepEqual(
+    settingsForEachCommandThatIgnore("new.tf").map((variables) => {
+      const { status, lines } = lintStartedIn(folder, { variables });
+      return { status, printed: lines.includes("new.tf") };
+    }),
+    [
+      { status: 0, printed: false },
+      { status: 0, printed: false },
+    ],
+  );
+});
+
+function repositoryOfAModule() {
+  const repository = repositoryOfGitWith({ "main.tf": MAIN_WITHOUT_A_FAULT });
+  gitOfATestIn(repository, ["add", "-A"]);
+  gitOfATestIn(repository, ["commit", "-q", "-m", "the module"]);
+  gitOfATestIn(repository, ["tag", "v1"]);
+  return repository;
+}
+
+function moduleFrom(source: string) {
+  return text('module "part" {', `  source = "${source}"`, "}");
+}
+
+test("leaves the index of a linked worktree as it was, and exits with 0, when a hook starts it, without the network, on a module from a git source with the name of a tag", async () => {
+  const worktree = worktreeOfGitWith({
+    "servers/terraform.tf": VERSION_OF_TERRAFORM,
+    "servers/main.tf": moduleFrom(
+      `git::file://${repositoryOfAModule()}?ref=v1`,
+    ),
+  });
+  const before = gitOfATestIn(worktree, ["ls-files", "--stage"]);
+  const { status } = withVariables(await variablesWithoutTheNetwork(), () =>
+    startedByTheHookOf(worktree, [
+      process.execPath,
+      script,
+      "--sources",
+      "servers",
+    ]),
+  );
+  assert.deepEqual(
+    { status, index: gitOfATestIn(worktree, ["ls-files", "--stage"]) },
+    { status: 0, index: before },
+  );
+});
+
+test("takes a module from the address that the settings of GIT_CONFIG_COUNT put in place of one that does not answer", async () => {
+  const run = lintStartedIn(
+    folderWith({
+      "main.tf": moduleFrom("git::https://example.invalid/module"),
+    }),
+    {
+      variables: {
+        ...(await variablesWithoutTheNetwork()),
+        GIT_CONFIG_COUNT: "1",
+        GIT_CONFIG_KEY_0: `url.file://${repositoryOfAModule()}.insteadOf`,
+        GIT_CONFIG_VALUE_0: "https://example.invalid/module",
+      },
+    },
+  );
+  assert.equal(run.status, 0, run.output);
+});
+
+test("counts the one required_version of a file once while a merge of it is open", () => {
+  const folder = folderWith({ "main.tf": MAIN_WITHOUT_A_FAULT });
+  leaveInAnOpenMerge(folder, "terraform.tf");
+  const run = lintStartedIn(folder);
+  assert.equal(run.status, 0, run.output);
+});
+
+const LONG_NAME = "a".repeat(200);
+
+const LONG_FOLDER = [LONG_NAME, LONG_NAME, LONG_NAME].join("/");
+
+const PATHS_THAT_NO_ONE_COMMAND_TAKES = Array.from(
+  { length: 1_400 },
+  (_, index) => `${LONG_FOLDER}/${LONG_NAME}-${1_000 + index}.tf` as const,
+);
+
+test("prints each file that is out of the form once and in the order of the files, and exits with 1, on a folder whose paths take more than one command holds", () => {
+  const [first] = PATHS_THAT_NO_ONE_COMMAND_TAKES;
+  const run = lintStartedIn(
+    folderWith({
+      ...Object.fromEntries(
+        PATHS_THAT_NO_ONE_COMMAND_TAKES.map((path) => [path, ""]),
+      ),
+      [first]: OUT_OF_THE_FORM,
+      "values.tfvars": text('name   = "a"'),
+    }),
+  );
+  assert.deepEqual(
+    {
+      long: PATHS_THAT_NO_ONE_COMMAND_TAKES.join("").length > 1_100_000,
+      status: run.status,
+      printed: run.lines.filter((line) => /\.(?:tf|tfvars)$/.test(line)),
+    },
+    { long: true, status: 1, printed: [first, "values.tfvars"] },
+  );
+});
+
+test("exits with 1 when the first of two commands of terraform fmt alone finds a file that is out of the form, and with 0 when none does", () => {
+  const [first, ...others] = PATHS_THAT_NO_ONE_COMMAND_TAKES.slice(0, 200);
+  assert.deepEqual(
+    [MAIN_WITHOUT_A_FAULT, OUT_OF_THE_FORM].map((source) => {
+      const { status } = lintStartedIn(
+        folderWith({
+          ...Object.fromEntries(others.map((path) => [path, ""])),
+          [first]: source,
+        }),
+      );
+      return status;
+    }),
+    [0, 1],
+  );
+});
+
 test("says that the folder of the sources was not given, and exits with 2, when it is started without --sources, with --sources without a value, with an option that it does not know or with an argument without an option", () => {
   const folder = folderWith({ "main.tf": MAIN_WITHOUT_A_FAULT });
   const starts = [
@@ -395,6 +602,23 @@ test("says that terraform was not found, and exits with 2, when the terraform of
       }),
     ),
     { status: 2, firstLine: "terraform was not found" },
+  );
+});
+
+test("says that terraform could not be started, and exits with 2, when it is gone after it gave its version", () => {
+  const programs = [
+    programNamed("git", String.raw`printf 'main.tf\0'`),
+    terraformThatAnswers('/bin/rm "$0"'),
+  ];
+  assert.deepEqual(
+    whatStopped(
+      lintStartedIn(folderWith({ "main.tf": MAIN_WITHOUT_A_FAULT }), {
+        variables: {
+          PATH: programs.map((program) => dirname(program)).join(":"),
+        },
+      }),
+    ),
+    { status: 2, firstLine: "terraform could not be started" },
   );
 });
 
@@ -645,7 +869,11 @@ test("the files of the lint of Terraform in code-checks: the command, its settin
   const files = spawnSync(
     "git",
     ["ls-files", "--cached", "--others", "--exclude-standard"],
-    { cwd: codeChecks, encoding: "utf8" },
+    {
+      cwd: codeChecks,
+      encoding: "utf8",
+      env: variablesWithoutThoseOfACommandOfGit(),
+    },
   ).stdout.split("\n");
   const ofTheLint = [
     "scripts/lint-terraform.ts",

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -31,6 +30,7 @@ import {
 } from "code-checks/scripts/mutation-records";
 import { PATH_OF_THE_REPORT } from "code-checks/scripts/mutation-survivors";
 import {
+  gitOfATestIn,
   repositoryOfGitWith,
   writeFilesIn,
 } from "code-checks/scripts/repository-of-a-test";
@@ -53,10 +53,7 @@ function repositoryWithARecord() {
 }
 
 function headIn(root: string) {
-  return spawnSync("git", ["rev-parse", "HEAD"], {
-    cwd: root,
-    encoding: "utf8",
-  }).stdout.trim();
+  return gitOfATestIn(root, ["rev-parse", "HEAD"]).trim();
 }
 
 function hashOf(text: string) {
