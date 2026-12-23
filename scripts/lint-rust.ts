@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -9,6 +9,8 @@ import {
   settingsOfItsOwnIn,
 } from "code-checks/scripts/rust-settings";
 import { refusedFormsOfRust } from "code-checks/scripts/rust-text";
+import { filesNotIgnoredIn } from "code-checks/scripts/tracked-files";
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 import { plain } from "code-checks/values/kind";
 
 const settings = join(import.meta.dirname, "..", "rust");
@@ -25,6 +27,8 @@ const { values: options } = parseArgs({
   },
 });
 
+const variablesOfCargo = variablesWithoutThoseOfACommandOfGit();
+
 function manifestOfTheWorkspace() {
   const named = options["manifest-path"];
   const located = spawnSync(
@@ -36,7 +40,11 @@ function manifestOfTheWorkspace() {
       "plain",
       ...(named === undefined ? [] : ["--manifest-path", named]),
     ],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+    {
+      encoding: "utf8",
+      env: variablesOfCargo,
+      stdio: ["ignore", "pipe", "inherit"],
+    },
   );
   if (located.error !== undefined) {
     throw new Error(`cargo was not found\n${located.error.message}`);
@@ -50,28 +58,11 @@ function isRead(file: string) {
     : FILE_THAT_MAY_HOLD_A_FAULT.test(file);
 }
 
-function filesNotIgnoredFor(folder: string) {
-  const listing = spawnSync(
-    "git",
-    [
-      "ls-files",
-      "-z",
-      "--cached",
-      "--others",
-      "--exclude-standard",
-      "--",
-      ".",
-      EVERY_SETTINGS_FOLDER_OF_CARGO,
-    ],
-    { cwd: folder, encoding: "utf8" },
-  );
-  if (listing.status !== 0) {
-    throw new Error(`git ls-files failed\n${listing.stderr}`);
-  }
-  return listing.stdout
-    .split("\0")
-    .filter((file) => isRead(file) && existsSync(join(folder, file)))
-    .toSorted();
+function filesReadFor(folder: string) {
+  return filesNotIgnoredIn(folder, [
+    ".",
+    EVERY_SETTINGS_FOLDER_OF_CARGO,
+  ]).filter(isRead);
 }
 
 function faultsOf(file: string, text: string) {
@@ -84,7 +75,7 @@ function faultsOf(file: string, text: string) {
 }
 
 function faultsOfTheTextFor(folder: string) {
-  return filesNotIgnoredFor(folder).flatMap((file) =>
+  return filesReadFor(folder).flatMap((file) =>
     faultsOf(file, readFileSync(join(folder, file), "utf8")),
   );
 }
@@ -109,7 +100,7 @@ function runOfClippyOn(manifest: string) {
     ],
     {
       encoding: "utf8",
-      env: { ...process.env, CLIPPY_CONF_DIR: settings },
+      env: { ...variablesOfCargo, CLIPPY_CONF_DIR: settings },
       maxBuffer: Infinity,
       stdio: ["inherit", "pipe", "inherit"],
     },

@@ -15,7 +15,9 @@ import {
   branchOfGitWith,
   copyOfCodeChecksWith,
   gitOfATestIn,
+  leaveInAnOpenMerge,
   repositoryOfGitWith,
+  worktreeOfGitWith,
 } from "code-checks/scripts/repository-of-a-test";
 
 const codeChecks = join(import.meta.dirname, "..");
@@ -91,6 +93,57 @@ test("a branch of a test is the branch work, whose one commit, the base, holds t
       commits: "the base\n",
       files: "scripts/a.ts\n",
       develop: outputOfGitIn(root, ["rev-parse", "HEAD"]),
+    },
+  );
+});
+
+test("a git command of a test reads the input that it is given, and its output is given back", () => {
+  const root = repositoryOfGitWith({});
+  assert.equal(
+    gitOfATestIn(root, ["hash-object", "--stdin"], "a\n"),
+    "78981922613b2afb6025042ff6bd878ac1994e85\n",
+  );
+});
+
+test("a worktree of a test is a linked worktree on the branch work, whose one commit holds the files it was given", () => {
+  const worktree = worktreeOfGitWith({ "config/a.txt": "a\n" });
+  assert.deepEqual(
+    {
+      linked:
+        outputOfGitIn(worktree, ["rev-parse", "--git-dir"]) !==
+        outputOfGitIn(worktree, ["rev-parse", "--git-common-dir"]),
+      branch: outputOfGitIn(worktree, ["branch", "--show-current"]),
+      commits: outputOfGitIn(worktree, ["log", "--format=%s"]),
+      files: outputOfGitIn(worktree, ["ls-files"]),
+      status: outputOfGitIn(worktree, ["status", "--short"]),
+    },
+    {
+      linked: true,
+      branch: "work\n",
+      commits: "the base\n",
+      files: "config/a.txt\n",
+      status: "",
+    },
+  );
+});
+
+test("a file that is left in an open merge is unmerged and keeps its text, and git tracks the others", () => {
+  const root = repositoryOfGitWith({ "a.txt": "a\n", "b.txt": "b\n" });
+  leaveInAnOpenMerge(root, "a.txt");
+  assert.deepEqual(
+    {
+      unmerged: outputOfGitIn(root, [
+        "ls-files",
+        "--unmerged",
+        "--format=%(stage) %(path)",
+      ]),
+      tracked: outputOfGitIn(root, ["ls-files", "--deduplicate"]),
+      text: readFileSync(join(root, "a.txt"), "utf8"),
+    },
+    {
+      unmerged: "1 a.txt\n2 a.txt\n3 a.txt\n",
+      tracked: "a.txt\nb.txt\n",
+      text: "a\n",
     },
   );
 });

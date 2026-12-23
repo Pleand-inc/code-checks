@@ -1,6 +1,7 @@
 import { existsSync, globSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, normalize, relative } from "node:path";
 
+import { trackedFilesIn } from "code-checks/scripts/tracked-files";
 import * as z from "zod";
 
 const FOLDERS_OF_THE_TESTS = ["lint", "scripts"];
@@ -124,6 +125,13 @@ export function isATestFileInItsPlace(path: string) {
     isATestFile(path) &&
     FOLDERS_OF_THE_TESTS.some((folder) => path.startsWith(`${folder}/`))
   );
+}
+
+export function testFilesOutOfPlaceIn(root: string) {
+  return trackedFilesIn(root)
+    .map(({ path }) => path)
+    .filter((path) => isATestFile(path) && !isATestFileInItsPlace(path))
+    .toSorted();
 }
 
 export function testFilesIn(root: string) {

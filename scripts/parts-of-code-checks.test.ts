@@ -5,8 +5,10 @@ import { test } from "node:test";
 import { faultsOfParts } from "code-checks/parts/check";
 import { listIn, ownersOf } from "code-checks/parts/read";
 import { filesLeftOutOfTheCopiesIn } from "code-checks/scripts/copies-of-stryker";
-import { filesReachedBy } from "code-checks/scripts/tests-of-files";
-import { testFilesOutOfPlaceIn } from "code-checks/scripts/tracked-files";
+import {
+  filesReachedBy,
+  testFilesOutOfPlaceIn,
+} from "code-checks/scripts/tests-of-files";
 
 const codeChecks = join(import.meta.dirname, "..");
 

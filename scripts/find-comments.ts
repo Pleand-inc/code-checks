@@ -1,5 +1,4 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -7,6 +6,7 @@ import {
   commentLineNumbers,
   syntaxOf,
 } from "code-checks/scripts/comment-lines";
+import { filesNotIgnoredIn } from "code-checks/scripts/tracked-files";
 import { plain } from "code-checks/values/kind";
 
 const GENERATED_FILES = ["pnpm-lock.yaml", ".terraform.lock.hcl"];
@@ -20,35 +20,19 @@ const { values: options } = parseArgs({
   },
 });
 
-function filesNotIgnored() {
-  const listing = spawnSync(
-    "git",
-    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    { cwd: options.root, encoding: "utf8" },
-  );
-  if (listing.status !== 0) {
-    throw new Error(`git ls-files failed\n${listing.stderr}`);
-  }
-  return listing.stdout.split("\0").toSorted();
-}
-
 function commentsOf(file: string) {
   const syntax = syntaxOf(file);
-  const path = join(options.root, file);
-  if (
-    syntax === undefined ||
-    GENERATED_FILES.includes(basename(file)) ||
-    !existsSync(path)
-  ) {
+  if (syntax === undefined || GENERATED_FILES.includes(basename(file))) {
     return [];
   }
-  return commentLineNumbers(syntax, readFileSync(path, "utf8")).map(
-    (line) => `${file}:${plain(line)}` as const,
-  );
+  return commentLineNumbers(
+    syntax,
+    readFileSync(join(options.root, file), "utf8"),
+  ).map((line) => `${file}:${plain(line)}` as const);
 }
 
 function run() {
-  const comments = filesNotIgnored().flatMap(commentsOf);
+  const comments = filesNotIgnoredIn(options.root).flatMap(commentsOf);
   if (comments.length > 0) {
     console.log(comments.join("\n"));
     process.exitCode = 1;

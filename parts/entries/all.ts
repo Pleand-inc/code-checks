@@ -175,10 +175,36 @@ export const entries = [
     summary:
       "The comment check: reads each file that git does not ignore under the folder that --root names, or else the folder it is started in, the lockfile of pnpm and the lock file of Terraform left out, prints the path and the line of each comment, and ends with 1 when it printed one and with 2 when git or a file could not be read.",
     owns: ["scripts/find-comments.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/git-variables-of-a-test.ts",
+    layer: "H",
+    summary:
+      "Gives the tests the variables that a command of git hands to a hook, those that name another repository, settings of git that ignore a file, and programs that write down which of those variables they get before they start the real ones.",
+    owns: ["scripts/git-variables-of-a-test.test.ts"],
     waits: [
       {
-        on: "the end of git ls-files",
-        bound: "none of time; git answers from the local repository",
+        on: "the end of git rev-parse and of the shell that finds a program",
+        bound: "none of time; each answers from the machine",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/hook-of-a-test.ts",
+    layer: "H",
+    summary:
+      "Starts a command for a test from the pre-commit hook of a commit in the worktree that it is given, and gives the status and the output of that command.",
+    owns: ["scripts/hook-of-a-test.test.ts"],
+    waits: [
+      {
+        on: "the end of the commit and of the command that its hook starts",
+        bound:
+          "none in the code; StrykerJS ends a test that waits past timeoutMS of stryker.config.json",
       },
     ],
     stays: [],
@@ -251,10 +277,6 @@ export const entries = [
         on: "the end of cargo clippy",
         bound: "none of time; cargo ends when the crate is linted",
       },
-      {
-        on: "the end of git ls-files",
-        bound: "none of time; git answers from the local repository",
-      },
     ],
     stays: [
       {
@@ -270,12 +292,7 @@ export const entries = [
     summary:
       "The command of the lint of Scheme, which takes the Scheme files that git lists under the folder that --sources names, reads their text, prints the path, the line and the fault of each form that it refuses, and ends with 1 when it printed one and with 2 when it could not run.",
     owns: ["scripts/lint-scheme.test.ts"],
-    waits: [
-      {
-        on: "the end of git ls-files",
-        bound: "none of time; git answers from the local repository",
-      },
-    ],
+    waits: [],
     stays: [],
     from: [],
   },
@@ -286,10 +303,6 @@ export const entries = [
       "The command of the lint of Swift, which takes the Swift files that git lists under the folder that --sources names, checks their types as one module with swiftc in the Swift 6 language mode, with a warning as an error and with strict memory safety, lints them with swift format and the settings of swift/, reads their text, and prints the faults of the three.",
     owns: ["scripts/lint-swift.test.ts"],
     waits: [
-      {
-        on: "the end of git ls-files",
-        bound: "none of time; git answers from the local repository",
-      },
       {
         on: "the end of swiftc",
         bound: "none of time; the compiler ends when the module is checked",
@@ -312,10 +325,6 @@ export const entries = [
       {
         on: "the end of terraform version",
         bound: "none of time; terraform answers from the machine",
-      },
-      {
-        on: "the end of git ls-files",
-        bound: "none of time; git answers from the local repository",
       },
       {
         on: "the end of terraform fmt",
@@ -596,7 +605,7 @@ export const entries = [
     path: "scripts/repository-of-a-test.ts",
     layer: "H",
     summary:
-      "Gives the tests a git repository or a branch of one with the files that they ask for, runs their git commands in it as code-checks without hooks or signing, and gives a copy of code-checks whose programs of node_modules/.bin stand in for the real ones.",
+      "Gives the tests a git repository, a branch of one or a linked worktree with the files that they ask for, runs their git commands in it as code-checks without hooks or signing, leaves a file of it in an open merge, and gives a copy of code-checks whose programs of node_modules/.bin stand in for the real ones.",
     owns: ["scripts/repository-of-a-test.test.ts"],
     waits: [
       {
@@ -817,8 +826,8 @@ export const entries = [
     path: "scripts/tests-of-files.ts",
     layer: "L",
     summary:
-      "Gives the files that a test reaches, through an import of scripts/, parts/ or values/ by the name of the package among them, and the files that it starts, tells a test file and one that stands under lint/ or scripts/, and gives those test files and the files that patterns match.",
-    owns: ["scripts/tests-of-files.test.ts"],
+      "Gives the files that a test reaches, through an import of scripts/, parts/ or values/ by the name of the package among them, and the files that it starts, tells a test file and one that stands under lint/ or scripts/, and gives those test files, the tracked ones that stand elsewhere and the files that patterns match.",
+    owns: ["scripts/tests-of-files.test.ts", "scripts/tracked-files.test.ts"],
     waits: [],
     stays: [
       {
@@ -837,7 +846,7 @@ export const entries = [
     path: "scripts/tracked-files.ts",
     layer: "L",
     summary:
-      "Gives the files that git tracks, each with whether it is a link, and the tracked test files outside lint/ and scripts/.",
+      "Gives the files that git tracks, each with whether it is a link, and the files of a folder that git tracks or does not ignore, each once and in the order of the bytes of their paths.",
     owns: ["scripts/tracked-files.test.ts"],
     waits: [
       {
@@ -845,6 +854,16 @@ export const entries = [
         bound: "none of time; git answers from the local repository",
       },
     ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/variables-of-git.ts",
+    layer: "L",
+    summary:
+      "Gives the environment without the variables with which a command of git names its repository or changes how it reads, for git and for each program that a check starts.",
+    owns: ["scripts/variables-of-git.test.ts"],
+    waits: [],
     stays: [],
     from: [],
   },

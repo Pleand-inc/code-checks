@@ -1,9 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { refusedFormsOfSwift } from "code-checks/scripts/swift-text";
+import { filesNotIgnoredIn } from "code-checks/scripts/tracked-files";
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 import { plain } from "code-checks/values/kind";
 
 const settings = join(import.meta.dirname, "..", "swift", "swift-format.json");
@@ -24,25 +26,18 @@ function swiftFilesNotIgnoredIn(folder: string) {
   if (statSync(folder, { throwIfNoEntry: false })?.isDirectory() !== true) {
     throw new Error("the folder of the sources was not found");
   }
-  const listing = spawnSync(
-    "git",
-    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    { cwd: folder, encoding: "utf8" },
-  );
-  if (listing.status !== 0) {
-    throw new Error(`git ls-files failed\n${listing.stderr}`);
-  }
-  return listing.stdout
-    .split("\0")
-    .filter((file) => file.endsWith(".swift") && existsSync(join(folder, file)))
-    .toSorted();
+  return filesNotIgnoredIn(folder).filter((file) => file.endsWith(".swift"));
 }
 
 const TOOLS = ["swiftc", "swift format"];
 
+const variablesOfTheTools = variablesWithoutThoseOfACommandOfGit();
+
 function refuseToStartWithout(tool: string) {
   const [program, ...first] = tool.split(" ");
-  const version = spawnSync(program, [...first, "--version"]);
+  const version = spawnSync(program, [...first, "--version"], {
+    env: variablesOfTheTools,
+  });
   if (version.status !== 0) {
     throw new Error(`${tool} was not found`);
   }
@@ -52,6 +47,7 @@ function statusOf(tool: string, words: string[], folder: string) {
   const [program, ...first] = tool.split(" ");
   return spawnSync(program, [...first, ...words], {
     cwd: folder,
+    env: variablesOfTheTools,
     stdio: "inherit",
   }).status;
 }

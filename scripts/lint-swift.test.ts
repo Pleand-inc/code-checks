@@ -6,10 +6,20 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import {
+  optionThatIgnores,
+  programsThatWriteDownTheirVariables,
+  settingsForEachCommandThatIgnore,
+  variablesOfACommandOfGit,
+  variablesThatNameAnotherRepository,
+} from "code-checks/scripts/git-variables-of-a-test";
+import { startedByTheHookOf } from "code-checks/scripts/hook-of-a-test";
 import { programNamed } from "code-checks/scripts/ledger-of-a-test";
 import {
   gitOfATestIn,
+  leaveInAnOpenMerge,
   repositoryOfGitWith,
+  worktreeOfGitWith,
   writeFilesIn,
 } from "code-checks/scripts/repository-of-a-test";
 import * as z from "zod";
@@ -181,6 +191,116 @@ test("does not read a tracked file that is gone from the folder, or a file of an
   gitOfATestIn(folder, ["add", "-A"]);
   rmSync(join(folder, "gone.swift"));
   assert.deepEqual(faultsOf(folder), { status: 0, reported: [] });
+});
+
+const FUNCTION_WHOSE_RESULT_MAY_BE_DROPPED = text(
+  "@discardableResult",
+  "func tripled() -> Int { 3 }",
+);
+
+test("does not read, in a hook of a linked worktree, a file that the .gitignore at its top names", () => {
+  const worktree = worktreeOfGitWith({
+    ".gitignore": "made\n",
+    "sources/main.swift": MAIN_THAT_PRINTS,
+    "sources/doubled.swift": DOUBLED,
+  });
+  writeFilesIn(worktree, {
+    "sources/made/list.swift": text("let price = try? load()"),
+  });
+  assert.deepEqual(
+    startedByTheHookOf(worktree, [
+      process.execPath,
+      script,
+      "--sources",
+      "sources",
+    ]),
+    { status: 0, stdout: "", stderr: "" },
+  );
+});
+
+test("reads the files of the folder when variables of git name another repository, its files or its index, or the three", () => {
+  const repository = repositoryOfGitWith({
+    "sources/main.swift": FUNCTION_WHOSE_RESULT_MAY_BE_DROPPED,
+  });
+  gitOfATestIn(repository, ["add", "-A"]);
+  writeFilesIn(repository, { "sources/.gitignore": "main.swift\n" });
+  const words = ["--sources", "sources"];
+  const others = variablesThatNameAnotherRepository();
+  assert.deepEqual(
+    others.map((variables) => {
+      const { status, reported } = lintStartedIn(repository, {
+        words,
+        variables,
+      });
+      return { status, reported };
+    }),
+    others.map(() => ({ status: 1, reported: ["main.swift:1"] })),
+  );
+});
+
+test("reads a file that a setting of the one commit whose hook starts it ignores", () => {
+  const worktree = worktreeOfGitWith({
+    "main.swift": MAIN_THAT_PRINTS,
+    "doubled.swift": DOUBLED,
+  });
+  writeFilesIn(worktree, { "new.swift": FUNCTION_WHOSE_RESULT_MAY_BE_DROPPED });
+  const { key, value } = optionThatIgnores("new.swift");
+  assert.deepEqual(
+    startedByTheHookOf(worktree, [process.execPath, script, "--sources", "."], {
+      optionsOfGit: ["-c", `${key}=${value}`],
+    }),
+    { status: 1, stdout: "new.swift:1: @discardableResult\n", stderr: "" },
+  );
+});
+
+function whatIsWrittenDownBy(programs: string[]) {
+  const { path, writtenDown } = programsThatWriteDownTheirVariables(programs);
+  const { status } = lintStartedIn(folderWhoseMainIs("print(1)"), {
+    variables: { ...variablesOfACommandOfGit(), PATH: path },
+  });
+  return { status, writtenDown: writtenDown() };
+}
+
+test("gives git none of the variables of a command of git", () => {
+  assert.deepEqual(whatIsWrittenDownBy(["git"]), {
+    status: 0,
+    writtenDown: { git: [] },
+  });
+});
+
+test("gives swiftc and swift none of the variables of a command of git", () => {
+  assert.deepEqual(whatIsWrittenDownBy(["swiftc", "swift"]), {
+    status: 0,
+    writtenDown: { swiftc: [], swift: [] },
+  });
+});
+
+test("does not read a file that the settings of git for each command ignore, those of GIT_CONFIG_GLOBAL and those of GIT_CONFIG_COUNT", () => {
+  const folder = repositoryOfGitWith({
+    "main.swift": MAIN_THAT_PRINTS,
+    "doubled.swift": DOUBLED,
+    "new.swift": FUNCTION_WHOSE_RESULT_MAY_BE_DROPPED,
+  });
+  assert.deepEqual(
+    settingsForEachCommandThatIgnore("new.swift").map((variables) => {
+      const { status, output } = lintStartedIn(folder, { variables });
+      return { status, output };
+    }),
+    [
+      { status: 0, output: "" },
+      { status: 0, output: "" },
+    ],
+  );
+});
+
+test("gives a file to each tool once while a merge of it is open", () => {
+  const folder = repositoryOfGitWith({
+    "main.swift": MAIN_THAT_PRINTS,
+    "doubled.swift": DOUBLED,
+  });
+  leaveInAnOpenMerge(folder, "main.swift");
+  const { status, output } = lintStartedIn(folder);
+  assert.deepEqual({ status, output }, { status: 0, output: "" });
 });
 
 test("builds no program: the folder holds the files that it held before the start", () => {

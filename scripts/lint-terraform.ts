@@ -1,17 +1,13 @@
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { resourcesIn } from "code-checks/scripts/terraform-resources";
 import { refusedFormsOfTerraform } from "code-checks/scripts/terraform-text";
+import { filesNotIgnoredIn } from "code-checks/scripts/tracked-files";
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 
 const settings = join(import.meta.dirname, "..", "terraform", "resources.json");
 
@@ -28,22 +24,11 @@ function folderOfTheSources() {
   }
 }
 
-function filesNotIgnoredIn(folder: string) {
+function filesOfTheSourcesIn(folder: string) {
   if (statSync(folder, { throwIfNoEntry: false })?.isDirectory() !== true) {
     throw new Error("the folder of the sources was not found");
   }
-  const listing = spawnSync(
-    "git",
-    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    { cwd: folder, encoding: "utf8" },
-  );
-  if (listing.status !== 0) {
-    throw new Error(`git ls-files failed\n${listing.stderr}`);
-  }
-  return listing.stdout
-    .split("\0")
-    .filter((file) => file !== "" && existsSync(join(folder, file)))
-    .toSorted();
+  return filesNotIgnoredIn(folder);
 }
 
 function endingIn(files: string[], endings: string[]) {
@@ -52,8 +37,13 @@ function endingIn(files: string[], endings: string[]) {
   );
 }
 
+const variablesOfTerraform = variablesWithoutThoseOfACommandOfGit();
+
 function refuseToStartWithoutTerraform() {
-  if (spawnSync("terraform", ["version"]).status !== 0) {
+  if (
+    spawnSync("terraform", ["version"], { env: variablesOfTerraform })
+      .status !== 0
+  ) {
     throw new Error("terraform was not found");
   }
 }
@@ -62,7 +52,7 @@ function statusOfTerraform(words: string[], folder: string, data: string) {
   return spawnSync("terraform", words, {
     cwd: folder,
     stdio: "inherit",
-    env: { ...process.env, TF_DATA_DIR: data },
+    env: { ...variablesOfTerraform, TF_DATA_DIR: data },
   }).status;
 }
 
@@ -97,7 +87,7 @@ function faultsOfTheTextOf(files: string[], folder: string) {
 
 function statusOfTheLintOf(folder: string) {
   refuseToStartWithoutTerraform();
-  const files = filesNotIgnoredIn(folder);
+  const files = filesOfTheSourcesIn(folder);
   if (endingIn(files, [".tf"]).length === 0) {
     throw new Error("the folder holds no .tf file");
   }
@@ -105,7 +95,7 @@ function statusOfTheLintOf(folder: string) {
     spawnSync(
       "terraform",
       ["fmt", "-check", ...endingIn(files, FILES_OF_THE_FORM)],
-      { cwd: folder, stdio: "inherit" },
+      { cwd: folder, env: variablesOfTerraform, stdio: "inherit" },
     ).status,
     statusOfTheInitAndTheValidation(folder),
   ];

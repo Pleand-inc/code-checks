@@ -57,7 +57,7 @@ export function copyOfCodeChecksWith(programs: Record<string, string>) {
   return copy;
 }
 
-export function gitOfATestIn(root: string, words: string[]) {
+export function gitOfATestIn(root: string, words: string[], input = "") {
   const run = spawnSync(
     "git",
     [
@@ -71,9 +71,34 @@ export function gitOfATestIn(root: string, words: string[]) {
       "commit.gpgsign=false",
       ...words,
     ],
-    { cwd: root, encoding: "utf8" },
+    { cwd: root, encoding: "utf8", input },
   );
   assert.equal(run.status, 0, run.stderr);
+  return run.stdout;
+}
+
+export function worktreeOfGitWith(files: Record<string, string>) {
+  const root = repositoryOfGitWith(files);
+  const worktree = join(folderOfATest("worktree"), "work");
+  gitOfATestIn(root, ["add", "-A"]);
+  gitOfATestIn(root, ["commit", "-q", "-m", "the base"]);
+  gitOfATestIn(root, ["worktree", "add", "-q", "-b", "work", worktree]);
+  return worktree;
+}
+
+const STAGES_OF_AN_OPEN_MERGE = ["1", "2", "3"];
+
+export function leaveInAnOpenMerge(root: string, file: string) {
+  gitOfATestIn(root, ["add", "-A"]);
+  const object = gitOfATestIn(root, ["rev-parse", `:${file}`]).trim();
+  gitOfATestIn(root, ["rm", "-q", "--cached", file]);
+  gitOfATestIn(
+    root,
+    ["update-index", "--index-info"],
+    STAGES_OF_AN_OPEN_MERGE.map(
+      (stage) => `100644 ${object} ${stage}\t${file}\n` as const,
+    ).join(""),
+  );
 }
 
 export function branchOfGitWith(files: Record<string, string>) {

@@ -93,11 +93,11 @@ function readingOf(text: string) {
   return { tokens, broken: undefined };
 }
 
-const KINDS_OF_A_COMMENT = ["comment", "leftOut"];
+const KINDS_OF_A_COMMENT = new Set<KindOfAPiece>(["comment", "leftOut"]);
 
 export function commentLinesOfScheme(text: string) {
   const lines = readingOf(text)
-    .tokens.filter(({ kind }) => KINDS_OF_A_COMMENT.includes(kind))
+    .tokens.filter(({ kind }) => KINDS_OF_A_COMMENT.has(kind))
     .map((token) => token.line);
   return Array.from(new Set(lines));
 }
@@ -123,12 +123,16 @@ function formOpenedBy({ kind, text, line: where }: Token) {
   return { kind, text, line: where, items } satisfies Form;
 }
 
-const KINDS_THAT_HOLD_ONE_FORM = ["mark", "leftOut"];
+const KINDS_THAT_HOLD_ONE_FORM = new Set<KindOfAPiece>(["mark", "leftOut"]);
 
-const KINDS_THAT_HOLD_FORMS = ["list", "vector", ...KINDS_THAT_HOLD_ONE_FORM];
+const KINDS_THAT_HOLD_FORMS = new Set<KindOfAPiece>([
+  "list",
+  "vector",
+  ...KINDS_THAT_HOLD_ONE_FORM,
+]);
 
 function holdsOneForm(form: Form | undefined) {
-  return form !== undefined && KINDS_THAT_HOLD_ONE_FORM.includes(form.kind);
+  return form !== undefined && KINDS_THAT_HOLD_ONE_FORM.has(form.kind);
 }
 
 interface Forms {
@@ -169,7 +173,7 @@ function formsOf(tokens: Token[]) {
     if (token.kind === "atom") {
       putIn(forms, atomOf(token.text, token.line));
     }
-    if (KINDS_THAT_HOLD_FORMS.includes(token.kind)) {
+    if (KINDS_THAT_HOLD_FORMS.has(token.kind)) {
       forms.open.push(formOpenedBy(token));
     }
   }
