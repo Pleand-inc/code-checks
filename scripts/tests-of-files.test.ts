@@ -268,7 +268,7 @@ test("a pattern and a path that starts with ./ name the files that they match, a
   );
 });
 
-test("the test files of code-checks that reach no TypeScript file are the one that runs commitlint and the one that runs the hook before a commit", () => {
+test("the one test file of code-checks that reaches no TypeScript file is the one that runs commitlint", () => {
   const codeChecks = join(import.meta.dirname, "..");
   assert.deepEqual(
     testFilesIn(codeChecks).filter(
@@ -277,6 +277,6 @@ test("the test files of code-checks that reach no TypeScript file are the one th
           file.endsWith(".ts"),
         ),
     ),
-    ["lint/commitlint-config.test.ts", "scripts/pre-commit-hook.test.ts"],
+    ["lint/commitlint-config.test.ts"],
   );
 });

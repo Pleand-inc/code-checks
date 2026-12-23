@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
+
 const SUBMODULES_WITHIN_A_CHECKOUT = [
   "submodule",
   join("submodule", "submodule"),
@@ -39,8 +41,12 @@ function runOfGit(
   variables: Record<string, string>,
 ) {
   return spawnSync(
-    "git",
+    "env",
     [
+      ...Object.entries(variables).map(
+        ([name, value]) => `${name}=${value}` as const,
+      ),
+      "git",
       "-c",
       "user.name=test",
       "-c",
@@ -53,7 +59,11 @@ function runOfGit(
       `core.hooksPath=${hooks}`,
       ...words,
     ],
-    { cwd: folder, encoding: "utf8", env: { ...process.env, ...variables } },
+    {
+      cwd: folder,
+      encoding: "utf8",
+      env: variablesWithoutThoseOfACommandOfGit(),
+    },
   );
 }
 

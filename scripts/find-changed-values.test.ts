@@ -21,10 +21,7 @@ const KINDS = {
 function commitIn(folder: string) {
   gitOfATestIn(folder, ["add", "--all"]);
   gitOfATestIn(folder, ["commit", "--quiet", "--message", "a state"]);
-  return spawnSync("git", ["rev-parse", "HEAD"], {
-    cwd: folder,
-    encoding: "utf8",
-  }).stdout.trim();
+  return gitOfATestIn(folder, ["rev-parse", "HEAD"]).trim();
 }
 
 function commitOfCodeChecksWith(root: string, files: Record<string, string>) {

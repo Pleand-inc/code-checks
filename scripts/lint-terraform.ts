@@ -1,17 +1,14 @@
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
+import { filesNotIgnoredIn } from "code-checks/scripts/files-not-ignored";
+import { filesOfEachCommand } from "code-checks/scripts/files-of-each-command";
 import { resourcesIn } from "code-checks/scripts/terraform-resources";
 import { refusedFormsOfTerraform } from "code-checks/scripts/terraform-text";
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 
 const settings = join(import.meta.dirname, "..", "terraform", "resources.json");
 
@@ -28,22 +25,11 @@ function folderOfTheSources() {
   }
 }
 
-function filesNotIgnoredIn(folder: string) {
+function filesOfTheSourcesIn(folder: string) {
   if (statSync(folder, { throwIfNoEntry: false })?.isDirectory() !== true) {
     throw new Error("the folder of the sources was not found");
   }
-  const listing = spawnSync(
-    "git",
-    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    { cwd: folder, encoding: "utf8" },
-  );
-  if (listing.status !== 0) {
-    throw new Error(`git ls-files failed\n${listing.stderr}`);
-  }
-  return listing.stdout
-    .split("\0")
-    .filter((file) => file !== "" && existsSync(join(folder, file)))
-    .toSorted();
+  return filesNotIgnoredIn(folder);
 }
 
 function endingIn(files: string[], endings: string[]) {
@@ -52,29 +38,54 @@ function endingIn(files: string[], endings: string[]) {
   );
 }
 
+const variablesOfTerraform = variablesWithoutThoseOfACommandOfGit();
+
 function refuseToStartWithoutTerraform() {
-  if (spawnSync("terraform", ["version"]).status !== 0) {
+  if (
+    spawnSync("terraform", ["version"], { env: variablesOfTerraform })
+      .status !== 0
+  ) {
     throw new Error("terraform was not found");
   }
 }
 
-function statusOfTerraform(words: string[], folder: string, data: string) {
-  return spawnSync("terraform", words, {
+function statusOfTerraform(
+  words: string[],
+  folder: string,
+  variables: NodeJS.ProcessEnv,
+) {
+  const run = spawnSync("terraform", words, {
     cwd: folder,
     stdio: "inherit",
-    env: { ...process.env, TF_DATA_DIR: data },
-  }).status;
+    env: { ...variablesOfTerraform, ...variables },
+  });
+  if (run.error !== undefined) {
+    throw new Error(`terraform could not be started\n${run.error.message}`);
+  }
+  if (run.signal !== null) {
+    throw new Error(`terraform was ended by the signal ${run.signal}`);
+  }
+  return run.status;
+}
+
+function statusesOfTheFormOf(files: string[], folder: string) {
+  return filesOfEachCommand(files).map((some) =>
+    statusOfTerraform(["fmt", "-check", ...some], folder, {}),
+  );
 }
 
 function statusOfTheInitAndTheValidation(folder: string) {
   const data = mkdtempSync(join(tmpdir(), "lint-terraform-"));
+  const variables = { TF_DATA_DIR: data };
   try {
     const init = statusOfTerraform(
       ["init", "-backend=false", "-input=false", "-lockfile=readonly"],
       folder,
-      data,
+      variables,
     );
-    return init === 0 ? statusOfTerraform(["validate"], folder, data) : init;
+    return init === 0
+      ? statusOfTerraform(["validate"], folder, variables)
+      : init;
   } finally {
     rmSync(data, { recursive: true, force: true });
   }
@@ -97,16 +108,12 @@ function faultsOfTheTextOf(files: string[], folder: string) {
 
 function statusOfTheLintOf(folder: string) {
   refuseToStartWithoutTerraform();
-  const files = filesNotIgnoredIn(folder);
+  const files = filesOfTheSourcesIn(folder);
   if (endingIn(files, [".tf"]).length === 0) {
     throw new Error("the folder holds no .tf file");
   }
   const statuses = [
-    spawnSync(
-      "terraform",
-      ["fmt", "-check", ...endingIn(files, FILES_OF_THE_FORM)],
-      { cwd: folder, stdio: "inherit" },
-    ).status,
+    ...statusesOfTheFormOf(endingIn(files, FILES_OF_THE_FORM), folder),
     statusOfTheInitAndTheValidation(folder),
   ];
   const faults = faultsOfTheTextOf(files, folder);

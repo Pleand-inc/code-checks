@@ -12,6 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
+
 const FOLDERS_THAT_THE_SCRIPTS_IMPORT = ["scripts", "parts", "values"];
 
 const PACKAGES_THAT_THE_SCRIPTS_IMPORT = ["zod"];
@@ -31,9 +33,23 @@ function folderOfATest(name: string) {
 
 export function repositoryOfGitWith(files: Record<string, string>) {
   const root = folderOfATest("repository");
-  assert.equal(spawnSync("git", ["init", "--quiet"], { cwd: root }).status, 0);
+  gitOfATestIn(root, ["init", "--quiet"]);
   writeFilesIn(root, files);
   return root;
+}
+
+const LONG_NAME = "a".repeat(200);
+
+const LONG_FOLDER = [LONG_NAME, LONG_NAME, LONG_NAME].join("/");
+
+export function emptyFilesWithTwoMillionBytesOfPaths() {
+  return Object.fromEntries(
+    Array.from(
+      { length: 2_500 },
+      (_, index) =>
+        [`${LONG_FOLDER}/${LONG_NAME}-${index}.txt` as const, ""] as const,
+    ),
+  );
 }
 
 export function copyOfCodeChecksWith(programs: Record<string, string>) {
@@ -57,7 +73,7 @@ export function copyOfCodeChecksWith(programs: Record<string, string>) {
   return copy;
 }
 
-export function gitOfATestIn(root: string, words: string[]) {
+export function gitOfATestIn(root: string, words: string[], input = "") {
   const run = spawnSync(
     "git",
     [
@@ -71,9 +87,39 @@ export function gitOfATestIn(root: string, words: string[]) {
       "commit.gpgsign=false",
       ...words,
     ],
-    { cwd: root, encoding: "utf8" },
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: variablesWithoutThoseOfACommandOfGit(),
+      input,
+    },
   );
   assert.equal(run.status, 0, run.stderr);
+  return run.stdout;
+}
+
+export function worktreeOfGitWith(files: Record<string, string>) {
+  const root = repositoryOfGitWith(files);
+  const worktree = join(folderOfATest("worktree"), "work");
+  gitOfATestIn(root, ["add", "-A"]);
+  gitOfATestIn(root, ["commit", "-q", "-m", "the base"]);
+  gitOfATestIn(root, ["worktree", "add", "-q", "-b", "work", worktree]);
+  return worktree;
+}
+
+const STAGES_OF_AN_OPEN_MERGE = ["1", "2", "3"];
+
+export function leaveInAnOpenMerge(root: string, file: string) {
+  gitOfATestIn(root, ["add", "-A"]);
+  const object = gitOfATestIn(root, ["rev-parse", `:${file}`]).trim();
+  gitOfATestIn(root, ["rm", "-q", "--cached", file]);
+  gitOfATestIn(
+    root,
+    ["update-index", "--index-info"],
+    STAGES_OF_AN_OPEN_MERGE.map(
+      (stage) => `100644 ${object} ${stage}\t${file}\n` as const,
+    ).join(""),
+  );
 }
 
 export function branchOfGitWith(files: Record<string, string>) {

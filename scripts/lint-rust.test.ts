@@ -6,10 +6,22 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import {
+  namesOfTheVariablesOfACommandOfGit,
+  optionThatIgnores,
+  programsThatWriteDownTheirVariables,
+  settingsForEachCommandThatIgnore,
+  variablesOfACommandOfGit,
+  variablesThatNameAnotherRepository,
+} from "code-checks/scripts/git-variables-of-a-test";
+import { startedByTheHookOf } from "code-checks/scripts/hook-of-a-test";
 import { programNamed } from "code-checks/scripts/ledger-of-a-test";
 import {
+  emptyFilesWithTwoMillionBytesOfPaths,
   gitOfATestIn,
+  leaveInAnOpenMerge,
   repositoryOfGitWith,
+  worktreeOfGitWith,
   writeFilesIn,
 } from "code-checks/scripts/repository-of-a-test";
 import { plain } from "code-checks/values/kind";
@@ -889,6 +901,186 @@ test("does not read a Rust file that git ignores", () => {
       }),
     ),
     { status: 0, reported: [] },
+  );
+});
+
+const FILES_WITHOUT_A_FAULT = {
+  "Cargo.toml": manifestOf("crate-of-a-test"),
+  "src/main.rs": text("fn main() {}"),
+};
+
+const MACRO = text("macro_rules! one {", "    () => {};", "}");
+
+function crateIn(folder: string, files: Record<string, string>) {
+  return Object.fromEntries(
+    Object.entries(files).map(([path, content]) => [
+      `${folder}/${path}`,
+      content,
+    ]),
+  );
+}
+
+test("does not read, in a hook of a linked worktree, a file that the .gitignore at its top names", () => {
+  const worktree = worktreeOfGitWith({
+    ".gitignore": "target\nmade\n",
+    ...crateIn("tools", FILES_WITHOUT_A_FAULT),
+  });
+  writeFilesIn(worktree, { "tools/made/list.rs": MACRO });
+  assert.deepEqual(
+    startedByTheHookOf(worktree, [
+      process.execPath,
+      script,
+      "--manifest-path",
+      "tools/Cargo.toml",
+    ]),
+    { status: 0, stdout: "", stderr: "" },
+  );
+});
+
+function whatAHookPrintsOfTheSettingsAbove(optionsOfGit: string[]) {
+  const settings = text("[build]", "rustflags = []");
+  const worktree = worktreeOfGitWith({
+    ".gitignore": "target\n",
+    ".cargo/config.toml": settings,
+    "tools/.cargo/config.toml": settings,
+    ...crateIn("tools/list", FILES_WITHOUT_A_FAULT),
+  });
+  return startedByTheHookOf(
+    worktree,
+    [process.execPath, script, "--manifest-path", "tools/list/Cargo.toml"],
+    { optionsOfGit },
+  );
+}
+
+const FLAGS_OF_BOTH_FOLDERS_ABOVE = {
+  status: 1,
+  stdout: text(
+    "../../.cargo/config.toml:2: flags of the compiler of its own",
+    "../.cargo/config.toml:2: flags of the compiler of its own",
+  ),
+  stderr: "",
+};
+
+test("reports, in a hook of a linked worktree, flags of the compiler in the settings of cargo of each of the two folders above the crate", () => {
+  assert.deepEqual(
+    whatAHookPrintsOfTheSettingsAbove([]),
+    FLAGS_OF_BOTH_FOLDERS_ABOVE,
+  );
+});
+
+test("reports the settings of cargo of the folders above the crate in the hook of a commit that takes patterns literally", () => {
+  assert.deepEqual(
+    whatAHookPrintsOfTheSettingsAbove(["--literal-pathspecs"]),
+    FLAGS_OF_BOTH_FOLDERS_ABOVE,
+  );
+});
+
+test("reads the files of the crate when variables of git name another repository, its files or its index, or the three", () => {
+  const repository = repositoryOfGitWith(
+    crateIn("tools", { ...FILES_WITHOUT_A_FAULT, "src/list.rs": MACRO }),
+  );
+  gitOfATestIn(repository, ["add", "-A"]);
+  writeFilesIn(repository, { "tools/.gitignore": "target\nlist.rs\n" });
+  const words = ["--manifest-path", "tools/Cargo.toml"];
+  const others = variablesThatNameAnotherRepository();
+  assert.deepEqual(
+    others.map((variables) => {
+      const { status, places } = lintStartedIn(repository, {
+        words,
+        variables,
+      });
+      return { status, places };
+    }),
+    others.map(() => ({ status: 1, places: ["src/list.rs:1"] })),
+  );
+});
+
+test("reads a file that a setting of the one commit whose hook starts it ignores", () => {
+  const worktree = worktreeOfGitWith({
+    ".gitignore": "target\n",
+    ...FILES_WITHOUT_A_FAULT,
+  });
+  writeFilesIn(worktree, { "src/new.rs": MACRO });
+  const { key, value } = optionThatIgnores("new.rs");
+  assert.deepEqual(
+    startedByTheHookOf(worktree, [process.execPath, script], {
+      optionsOfGit: ["-c", `${key}=${value}`],
+    }),
+    { status: 1, stdout: "src/new.rs:1: macro_rules!\n", stderr: "" },
+  );
+});
+
+test("gives git and cargo none of the variables of a command of git", () => {
+  const { path, writtenDown } = programsThatWriteDownTheirVariables([
+    "git",
+    "cargo",
+  ]);
+  const { status } = lintStartedIn(crateWith(FILES_WITHOUT_A_FAULT), {
+    variables: { ...variablesOfACommandOfGit(), PATH: path },
+  });
+  assert.deepEqual(
+    { status, writtenDown: writtenDown() },
+    { status: 0, writtenDown: { git: [], cargo: [] } },
+  );
+});
+
+test("passes a crate whose build script fails when it gets a variable of a command of git", () => {
+  const { status, output } = lintStartedIn(
+    crateWith({
+      ...FILES_WITHOUT_A_FAULT,
+      "build.rs": text(
+        "#[derive(Debug)]",
+        "struct GotAVariable;",
+        "",
+        "fn main() -> Result<(), GotAVariable> {",
+        `    let names = ${JSON.stringify(namesOfTheVariablesOfACommandOfGit())};`,
+        "    if names.iter().any(|name| std::env::var_os(name).is_some()) {",
+        "        return Err(GotAVariable);",
+        "    }",
+        "    Ok(())",
+        "}",
+      ),
+    }),
+    { variables: variablesOfACommandOfGit() },
+  );
+  assert.deepEqual({ status, output }, { status: 0, output: "" });
+});
+
+test("does not read a file that the settings of git for each command ignore, those of GIT_CONFIG_GLOBAL and those of GIT_CONFIG_COUNT", () => {
+  const crate = crateWith({ ...FILES_WITHOUT_A_FAULT, "src/new.rs": MACRO });
+  assert.deepEqual(
+    settingsForEachCommandThatIgnore("new.rs").map((variables) => {
+      const { status, output } = lintStartedIn(crate, { variables });
+      return { status, output };
+    }),
+    [
+      { status: 0, output: "" },
+      { status: 0, output: "" },
+    ],
+  );
+});
+
+test("prints a fault of the text once while a merge of its file is open", () => {
+  const crate = crateWith({ ...FILES_WITHOUT_A_FAULT, "src/list.rs": MACRO });
+  leaveInAnOpenMerge(crate, "src/list.rs");
+  const { status, places } = lintStartedIn(crate);
+  assert.deepEqual(
+    { status, places },
+    { status: 1, places: ["src/list.rs:1"] },
+  );
+});
+
+test("reads the text of a crate whose folder holds more than two million bytes of paths", () => {
+  const { status, places } = lintStartedIn(
+    crateWith({
+      ...emptyFilesWithTwoMillionBytesOfPaths(),
+      ...FILES_WITHOUT_A_FAULT,
+      "src/list.rs": MACRO,
+    }),
+  );
+  assert.deepEqual(
+    { status, places },
+    { status: 1, places: ["src/list.rs:1"] },
   );
 });
 

@@ -1,8 +1,8 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
+import { filesNotIgnoredIn } from "code-checks/scripts/files-not-ignored";
 import { refusedFormsOfScheme } from "code-checks/scripts/scheme-text";
 import { plain } from "code-checks/values/kind";
 
@@ -20,18 +20,9 @@ function folderOfTheSources() {
 }
 
 function schemeFilesNotIgnoredIn(folder: string) {
-  const listing = spawnSync(
-    "git",
-    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    { cwd: folder, encoding: "utf8" },
+  const files = filesNotIgnoredIn(folder).filter((file) =>
+    file.endsWith(".scm"),
   );
-  if (listing.status !== 0) {
-    throw new Error(`git ls-files failed\n${listing.stderr}`);
-  }
-  const files = listing.stdout
-    .split("\0")
-    .filter((file) => file.endsWith(".scm") && existsSync(join(folder, file)))
-    .toSorted();
   if (files.length === 0) {
     throw new Error("the folder holds no Scheme file");
   }

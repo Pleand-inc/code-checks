@@ -13,12 +13,23 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  optionThatIgnores,
+  programsThatWriteDownTheirVariables,
+  settingsForEachCommandThatIgnore,
+  variablesOfACommandOfGit,
+  variablesThatNameAnotherRepository,
+} from "code-checks/scripts/git-variables-of-a-test";
+import { startedByTheHookOf } from "code-checks/scripts/hook-of-a-test";
+import {
   folderOfATest,
   programNamed,
 } from "code-checks/scripts/ledger-of-a-test";
 import {
+  emptyFilesWithTwoMillionBytesOfPaths,
   gitOfATestIn,
+  leaveInAnOpenMerge,
   repositoryOfGitWith,
+  worktreeOfGitWith,
   writeFilesIn,
 } from "code-checks/scripts/repository-of-a-test";
 
@@ -146,6 +157,138 @@ test("does not read a tracked file that is gone from the folder, or a file of an
   gitOfATestIn(folder, ["add", "-A"]);
   rmSync(join(folder, "gone.scm"));
   assert.deepEqual(lintStartedIn(folder), NO_FAULT);
+});
+
+function faultsOnTheFirstLineOf(...files: string[]) {
+  return {
+    status: 1,
+    stdout: text(
+      ...files.map((file) => `${file}:1: more than three parameters` as const),
+    ),
+    stderr: "",
+  };
+}
+
+test("does not read, in a hook of a linked worktree, a file that the .gitignore at its top names", () => {
+  const worktree = worktreeOfGitWith({
+    ".gitignore": "made\n",
+    "config/init.scm": WITHOUT_A_FAULT,
+  });
+  writeFilesIn(worktree, { "config/made/list.scm": text(FOUR_PARAMETERS) });
+  assert.deepEqual(
+    startedByTheHookOf(worktree, [
+      process.execPath,
+      script,
+      "--sources",
+      "config",
+    ]),
+    NO_FAULT,
+  );
+});
+
+test("reads the files of the folder when variables of git name another repository, its files or its index, or the three", () => {
+  const repository = repositoryOfGitWith({
+    "config/init.scm": text(FOUR_PARAMETERS),
+  });
+  gitOfATestIn(repository, ["add", "-A"]);
+  writeFilesIn(repository, { "config/.gitignore": "init.scm\n" });
+  const words = ["--sources", "config"];
+  const others = variablesThatNameAnotherRepository();
+  assert.deepEqual(
+    others.map((variables) => lintStartedIn(repository, { words, variables })),
+    others.map(() => faultsOnTheFirstLineOf("init.scm")),
+  );
+});
+
+test("reads a file that a setting of the one commit whose hook starts it ignores", () => {
+  const worktree = worktreeOfGitWith({ "init.scm": WITHOUT_A_FAULT });
+  writeFilesIn(worktree, { "new.scm": text(FOUR_PARAMETERS) });
+  const { key, value } = optionThatIgnores("new.scm");
+  assert.deepEqual(
+    startedByTheHookOf(worktree, [process.execPath, script, "--sources", "."], {
+      optionsOfGit: ["-c", `${key}=${value}`],
+    }),
+    faultsOnTheFirstLineOf("new.scm"),
+  );
+});
+
+test("gives git none of the variables of a command of git", () => {
+  const { path, writtenDown } = programsThatWriteDownTheirVariables(["git"]);
+  const { status } = lintStartedIn(
+    repositoryOfGitWith({ "init.scm": WITHOUT_A_FAULT }),
+    { variables: { ...variablesOfACommandOfGit(), PATH: path } },
+  );
+  assert.deepEqual(
+    { status, writtenDown: writtenDown() },
+    { status: 0, writtenDown: { git: [] } },
+  );
+});
+
+test("does not read a file that the settings of git for each command ignore, those of GIT_CONFIG_GLOBAL and those of GIT_CONFIG_COUNT", () => {
+  const folder = repositoryOfGitWith({
+    "init.scm": WITHOUT_A_FAULT,
+    "new.scm": text(FOUR_PARAMETERS),
+  });
+  assert.deepEqual(
+    settingsForEachCommandThatIgnore("new.scm").map((variables) =>
+      lintStartedIn(folder, { variables }),
+    ),
+    [NO_FAULT, NO_FAULT],
+  );
+});
+
+test("reads a folder whose paths take more than two million bytes", () => {
+  assert.deepEqual(
+    lintStartedIn(
+      repositoryOfGitWith({
+        ...emptyFilesWithTwoMillionBytesOfPaths(),
+        "init.scm": text(FOUR_PARAMETERS),
+      }),
+    ),
+    faultsOnTheFirstLineOf("init.scm"),
+  );
+});
+
+test("prints a line once while a merge of its file is open", () => {
+  const folder = repositoryOfGitWith({ "init.scm": text(FOUR_PARAMETERS) });
+  leaveInAnOpenMerge(folder, "init.scm");
+  assert.deepEqual(lintStartedIn(folder), faultsOnTheFirstLineOf("init.scm"));
+});
+
+test("prints a line once on which two refused functions start", () => {
+  assert.deepEqual(
+    lintStartedIn(
+      repositoryOfGitWith({
+        "init.scm": text(`${FOUR_PARAMETERS} ${FOUR_PARAMETERS}`),
+      }),
+    ),
+    faultsOnTheFirstLineOf("init.scm"),
+  );
+});
+
+test("prints the files in the order of their paths, those that git tracks and one that it does not track", () => {
+  const folder = repositoryOfGitWith({
+    "a.scm": text(FOUR_PARAMETERS),
+    "c.scm": text(FOUR_PARAMETERS),
+  });
+  gitOfATestIn(folder, ["add", "-A"]);
+  writeFilesIn(folder, { "b.scm": text(FOUR_PARAMETERS) });
+  assert.deepEqual(
+    lintStartedIn(folder),
+    faultsOnTheFirstLineOf("a.scm", "b.scm", "c.scm"),
+  );
+});
+
+test("prints a path that starts with a capital before one that starts with a small letter", () => {
+  assert.deepEqual(
+    lintStartedIn(
+      repositoryOfGitWith({
+        "a.scm": text(FOUR_PARAMETERS),
+        "B.scm": text(FOUR_PARAMETERS),
+      }),
+    ),
+    faultsOnTheFirstLineOf("B.scm", "a.scm"),
+  );
 });
 
 const PROGRAMS_OF_SCHEME = ["scheme", "guile", "chibi-scheme", "hanji"];
