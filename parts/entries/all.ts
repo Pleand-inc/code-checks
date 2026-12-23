@@ -89,6 +89,16 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/clippy-messages.ts",
+    layer: "L",
+    summary:
+      "Reads the output of cargo clippy in JSON, and gives the text of each message once, without the one that counts the parameters of the function that the compiler writes for an allocator.",
+    owns: ["scripts/clippy-messages.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/comment-lines.ts",
     layer: "L",
     summary:
@@ -230,7 +240,7 @@ export const entries = [
     path: "scripts/lint-rust.ts",
     layer: "E",
     summary:
-      "The command of the lint of Rust, which asks cargo for the manifest of the package or the workspace, runs Clippy on every target of it with the levels and the settings of rust/, without the level of an index when --allow-index asks for that, reads the Rust files, the manifests and the settings files that git lists under the folder of that manifest and in .cargo/ of the folders above it, and prints the faults of both.",
+      "The command of the lint of Rust, which asks cargo for the manifest of the package or the workspace, runs Clippy on every target of it with the levels and the settings of rust/, without the level of an index when --allow-index asks for that, prints its messages when it has ended, reads the Rust files, the manifests and the settings files that git lists under the folder of that manifest and in .cargo/ of the folders above it, and prints their faults.",
     owns: ["scripts/lint-rust.test.ts"],
     waits: [
       {

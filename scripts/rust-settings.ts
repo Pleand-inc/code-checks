@@ -2,9 +2,14 @@ import { basename } from "node:path";
 
 import * as z from "zod";
 
-const FLAG_OF_A_LEVEL = { forbid: "-F", deny: "-D", allow: "-A" } as const;
+const FLAG_OF_A_LEVEL = {
+  forbid: "-F",
+  deny: "-D",
+  allow: "-A",
+  "force-warn": "--force-warn",
+} as const;
 
-const levels = ["forbid", "deny", "allow"] as const;
+const levels = ["forbid", "deny", "allow", "force-warn"] as const;
 
 const levelsForm = z.array(
   z.strictObject({ lint: z.string().min(1), level: z.enum(levels) }),
