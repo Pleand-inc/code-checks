@@ -6,29 +6,18 @@ import { textsToPrintFrom } from "code-checks/scripts/clippy-messages";
 const LINT_OF_PARAMETERS = "clippy::too_many_arguments";
 const LINT_OF_A_CAST = "clippy::as_conversions";
 
-const PLACE = { file_name: "src/lib.rs", line_start: 1, column_start: 1 };
-
 function spanWrittenBy(macro: string) {
-  return { ...PLACE, is_primary: true, expansion: { macro_decl_name: macro } };
+  return { is_primary: true, expansion: { macro_decl_name: macro } };
 }
 
 const SPAN_OF_AN_ALLOCATOR = spanWrittenBy("#[global_allocator]");
 
-const SPAN_THAT_A_PERSON_WROTE = {
-  ...PLACE,
-  is_primary: true,
-  expansion: null,
-};
+const SPAN_THAT_A_PERSON_WROTE = { is_primary: true, expansion: null };
 
 function messageWith(rendered: string, code: string, spans: unknown[]) {
   return {
     reason: "compiler-message",
-    message: {
-      rendered,
-      message: rendered,
-      code: { code, explanation: null },
-      spans,
-    },
+    message: { rendered, code: { code, explanation: null }, spans },
   };
 }
 
@@ -46,12 +35,7 @@ test("gives the text of each message in the order of the output, one without a c
         ]),
         {
           reason: "compiler-message",
-          message: {
-            rendered: "a text\n",
-            message: "a text",
-            code: null,
-            spans: [],
-          },
+          message: { rendered: "a text\n", code: null, spans: [] },
         },
         { reason: "build-finished", success: false },
       ]),
@@ -60,57 +44,32 @@ test("gives the text of each message in the order of the output, one without a c
   );
 });
 
-test("passes over a line that is no object of JSON, which a macro of another crate can print into the output of cargo", () => {
-  assert.deepEqual(
-    textsToPrintFrom(
-      `printed by a macro\n${outputOfCargo([
-        messageWith("a cast\n", LINT_OF_A_CAST, []),
-      ])}`,
-    ),
-    ["a cast\n"],
-  );
-});
-
-test("gives a message on one place once, in its first text, when cargo gives it for two targets and adds a note to one of them", () => {
-  const { reason, message } = messageWith("a function\n", LINT_OF_PARAMETERS, [
-    SPAN_THAT_A_PERSON_WROTE,
-  ]);
-  assert.deepEqual(
-    textsToPrintFrom(
-      outputOfCargo([
-        { reason, message: { ...message, rendered: "with a note\n" } },
-        { reason, message },
-      ]),
-    ),
-    ["with a note\n"],
-  );
-});
-
-test("gives both of two messages that differ in the lint, in what they say or in the place alone", () => {
-  const { reason, message } = messageWith("a function\n", LINT_OF_PARAMETERS, [
-    SPAN_THAT_A_PERSON_WROTE,
-  ]);
-  for (const other of [
-    { ...message, code: { code: LINT_OF_A_CAST } },
-    { ...message, message: "another function\n" },
-    { ...message, spans: [{ ...SPAN_THAT_A_PERSON_WROTE, line_start: 2 }] },
-    { ...message, spans: [{ ...SPAN_THAT_A_PERSON_WROTE, column_start: 2 }] },
-    {
-      ...message,
-      spans: [{ ...SPAN_THAT_A_PERSON_WROTE, file_name: "src/main.rs" }],
-    },
-    { ...message, spans: [{ ...SPAN_THAT_A_PERSON_WROTE, is_primary: false }] },
-  ]) {
+test("passes over a line that cargo did not write, which a macro of another crate can print into its output: a text, a text in braces, and an object of JSON without a reason", () => {
+  for (const printed of ["printed by a macro", "{ x: 1 }", '{"x":1}']) {
     assert.deepEqual(
       textsToPrintFrom(
-        outputOfCargo([
-          { reason, message },
-          { reason, message: { ...other, rendered: "a function\n" } },
-        ]),
+        `${printed}\n${outputOfCargo([
+          messageWith("a cast\n", LINT_OF_A_CAST, []),
+        ])}`,
       ),
-      ["a function\n", "a function\n"],
+      ["a cast\n"],
     );
   }
+});
+
+test("gives a text once that cargo gives for two targets, and both of two texts that differ", () => {
+  const fault = messageWith("a function\n", LINT_OF_PARAMETERS, [
+    SPAN_THAT_A_PERSON_WROTE,
+  ]);
+  const other = messageWith(
+    "a function of another call\n",
+    LINT_OF_PARAMETERS,
+    [SPAN_THAT_A_PERSON_WROTE],
+  );
+  assert.deepEqual(textsToPrintFrom(outputOfCargo([fault, other, fault])), [
+    "a function\n",
+    "a function of another call\n",
+  ]);
 });
 
 test("leaves out the count of parameters of the function that the compiler writes for an allocator", () => {
@@ -118,7 +77,7 @@ test("leaves out the count of parameters of the function that the compiler write
     textsToPrintFrom(
       outputOfCargo([
         messageWith("the allocator\n", LINT_OF_PARAMETERS, [
-          { ...PLACE, is_primary: false, expansion: null },
+          { is_primary: false, expansion: null },
           SPAN_OF_AN_ALLOCATOR,
         ]),
       ]),
@@ -145,21 +104,12 @@ test("gives another lint on an allocator, a function that another macro writes a
   );
 });
 
-test("refuses a message of another form and a line without a reason", () => {
-  for (const line of [
-    {
-      reason: "compiler-message",
-      message: { message: "a text", code: null, spans: [] },
-    },
-    {
-      message: {
-        rendered: "a text\n",
-        message: "a text",
-        code: null,
-        spans: [],
-      },
-    },
-  ]) {
-    assert.throws(() => textsToPrintFrom(outputOfCargo([line])));
-  }
+test("refuses a message of cargo that has another form", () => {
+  assert.throws(() =>
+    textsToPrintFrom(
+      outputOfCargo([
+        { reason: "compiler-message", message: { code: null, spans: [] } },
+      ]),
+    ),
+  );
 });

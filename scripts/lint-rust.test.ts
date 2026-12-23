@@ -589,6 +589,60 @@ test("reports a function of four parameters that a macro of the crate writes, at
   );
 });
 
+const MACRO_THAT_PRINTS = [
+  "macro_rules! printing {",
+  "    ($name:ident) => {",
+  "        #[allow(clippy::too_many_arguments)]",
+  "        pub fn $name(one: u8, two: u8, three: u8, four: u8) {",
+  '            println!("{one}{two}{three}{four}");',
+  "        }",
+  "    };",
+  "}",
+];
+
+test("reports a function of four parameters that a macro of a crate outside the folder writes under an allow, at the line that uses the macro", () => {
+  const repository = repositoryOfGitWith({
+    ".gitignore": "target\n",
+    "user/Cargo.toml": text(
+      manifestOf("user"),
+      "[dependencies]",
+      'writer = { path = "../writer" }',
+    ),
+    "user/src/lib.rs": text("writer::printing!(printed);"),
+    "writer/Cargo.toml": manifestOf("writer"),
+    "writer/src/lib.rs": text("#[macro_export]", ...MACRO_THAT_PRINTS),
+  });
+  assert.deepEqual(faultsOf(join(repository, "user")), {
+    status: 1,
+    reported: ["src/lib.rs:1"],
+  });
+});
+
+test("prints the fault of a macro for each of the two lines that use it, whose messages differ in that line alone", () => {
+  const { places, output } = lintStartedIn(
+    crateWith({
+      "src/lib.rs": text(
+        ...MACRO_THAT_PRINTS.toSpliced(2, 1),
+        "",
+        "printing!(first);",
+        "printing!(second);",
+      ),
+    }),
+  );
+  assert.deepEqual(
+    {
+      ofTheFunction: places.filter((place) => place === "src/lib.rs:3"),
+      first: output.includes("printing!(first);"),
+      second: output.includes("printing!(second);"),
+    },
+    {
+      ofTheFunction: ["src/lib.rs:3", "src/lib.rs:3"],
+      first: true,
+      second: true,
+    },
+  );
+});
+
 test("prints a fault of a library once that cargo gives twice, for the library and for the build of its tests", () => {
   const { status, places } = lintStartedIn(
     crateWith({
@@ -610,52 +664,73 @@ test("prints a fault of a library once that cargo gives twice, for the library a
   assert.deepEqual({ status, places }, { status: 1, places: ["src/lib.rs:1"] });
 });
 
-test("prints a fault of a library once when a fault of the same lint stands above it in code of the tests, so that cargo words it in two ways", () => {
+test("prints a warning of the compiler in a library once that cargo gives twice, for the library and for the build of its tests", () => {
   const { status, places } = lintStartedIn(
     crateWith({
       "src/lib.rs": text(
-        "#[cfg(test)]",
-        "fn shown(one: u8, two: u8, three: u8, four: u8) {",
-        '    println!("{one}{two}{three}{four}");',
-        "}",
-        "",
-        "pub fn printed(one: u8, two: u8, three: u8, four: u8) {",
-        '    println!("{one}{two}{three}{four}");',
+        "pub fn printed() {",
+        "    let never_read = 1;",
         "}",
         "",
         "#[cfg(test)]",
         "mod tests {",
         "    #[test]",
-        "    fn shows() {",
-        "        super::shown(1, 2, 3, 4);",
+        "    fn prints() {",
+        "        super::printed();",
         "    }",
         "}",
       ),
     }),
   );
+  assert.deepEqual({ status, places }, { status: 1, places: ["src/lib.rs:2"] });
+});
+
+test("prints the file and the line of a warning of the compiler in a dependency that stands outside the workspace, and exits with 1", () => {
   assert.deepEqual(
-    { status, places: places.toSorted() },
-    { status: 1, places: ["src/lib.rs:2", "src/lib.rs:6"] },
+    faultsOf(
+      crateWith({
+        "Cargo.toml": text(
+          manifestOf("crate-of-a-test"),
+          "[dependencies]",
+          'beside = { path = "beside" }',
+        ),
+        "src/lib.rs": text("pub use beside::called;"),
+        "beside/Cargo.toml": manifestOf("beside"),
+        "beside/src/lib.rs": text(
+          "pub fn called() {}",
+          "",
+          "fn never_called() {}",
+        ),
+      }),
+    ),
+    { status: 1, reported: ["beside/src/lib.rs:3"] },
   );
 });
 
-test("prints a warning of the compiler in a dependency that stands outside the workspace, and exits with 1", () => {
-  const { status, output } = lintStartedIn(
-    crateWith({
-      "Cargo.toml": text(
-        manifestOf("crate-of-a-test"),
-        "[dependencies]",
-        'beside = { path = "beside" }',
-      ),
-      "src/lib.rs": "",
-      "beside/Cargo.toml": manifestOf("beside"),
-      "beside/src/lib.rs": text("fn never_called() {}"),
-    }),
-  );
-  assert.deepEqual(
-    { status, namesTheFunction: output.includes("`never_called`") },
-    { status: 1, namesTheFunction: true },
-  );
+const PROGRAM_THAT_WIDENS = [
+  "fn main() {",
+  '    println!("{}", 1_usize as u64);',
+  "}",
+];
+
+const TEST_THAT_WIDENS = [
+  "#[test]",
+  "fn widens() {",
+  "    assert_eq!(1_usize as u64, 1);",
+  "}",
+];
+
+test("prints the file and the line of a fault in an example, in a bench and in a program, each the only fault of its crate", () => {
+  for (const [file, lines, reported] of [
+    ["examples/widening.rs", PROGRAM_THAT_WIDENS, "examples/widening.rs:2"],
+    ["benches/widening.rs", TEST_THAT_WIDENS, "benches/widening.rs:3"],
+    ["src/main.rs", PROGRAM_THAT_WIDENS, "src/main.rs:2"],
+  ] as const) {
+    assert.deepEqual(
+      faultsOf(crateWith({ "src/lib.rs": "", [file]: text(...lines) })),
+      { status: 1, reported: [reported] },
+    );
+  }
 });
 
 test("prints every fault of a crate whose messages take more than the megabyte that Node keeps of the output of a program by itself", () => {
