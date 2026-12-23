@@ -17,6 +17,7 @@ import {
 import { startedByTheHookOf } from "code-checks/scripts/hook-of-a-test";
 import { programNamed } from "code-checks/scripts/ledger-of-a-test";
 import {
+  emptyFilesWithTwoMillionBytesOfPaths,
   gitOfATestIn,
   leaveInAnOpenMerge,
   repositoryOfGitWith,
@@ -1063,6 +1064,20 @@ test("prints a fault of the text once while a merge of its file is open", () => 
   const crate = crateWith({ ...FILES_WITHOUT_A_FAULT, "src/list.rs": MACRO });
   leaveInAnOpenMerge(crate, "src/list.rs");
   const { status, places } = lintStartedIn(crate);
+  assert.deepEqual(
+    { status, places },
+    { status: 1, places: ["src/list.rs:1"] },
+  );
+});
+
+test("reads the text of a crate whose folder holds more than two million bytes of paths", () => {
+  const { status, places } = lintStartedIn(
+    crateWith({
+      ...emptyFilesWithTwoMillionBytesOfPaths(),
+      ...FILES_WITHOUT_A_FAULT,
+      "src/list.rs": MACRO,
+    }),
+  );
   assert.deepEqual(
     { status, places },
     { status: 1, places: ["src/list.rs:1"] },

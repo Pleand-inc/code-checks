@@ -16,6 +16,7 @@ import { withVariables } from "code-checks/scripts/ledger-of-a-test";
 import {
   branchOfGitWith,
   copyOfCodeChecksWith,
+  emptyFilesWithTwoMillionBytesOfPaths,
   gitOfATestIn,
   leaveInAnOpenMerge,
   repositoryOfGitWith,
@@ -178,6 +179,19 @@ test("a file that is left in an open merge is unmerged and keeps its text, and g
       tracked: "a.txt\nb.txt\n",
       text: "a\n",
     },
+  );
+});
+
+test("the empty files with long paths are text files, and their paths take more than two million bytes", () => {
+  const files = emptyFilesWithTwoMillionBytesOfPaths();
+  const paths = Object.keys(files);
+  assert.deepEqual(
+    {
+      long: Buffer.byteLength(paths.join("")) > 2_000_000,
+      others: paths.filter((path) => !path.endsWith(".txt")),
+      texts: new Set(Object.values(files)),
+    },
+    { long: true, others: [], texts: new Set([""]) },
   );
 });
 

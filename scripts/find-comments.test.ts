@@ -16,6 +16,7 @@ import {
 import { startedByTheHookOf } from "code-checks/scripts/hook-of-a-test";
 import { withVariables } from "code-checks/scripts/ledger-of-a-test";
 import {
+  emptyFilesWithTwoMillionBytesOfPaths,
   gitOfATestIn,
   leaveInAnOpenMerge,
   worktreeOfGitWith,
@@ -129,6 +130,31 @@ test("does not read, in a hook of a linked worktree, a file that the .gitignore 
       { status: 0, stdout: "", stderr: "" },
       { status: 0, stdout: "", stderr: "" },
     ],
+  );
+});
+
+test("reads, in a hook of a linked worktree, the folder that it is started in when no root is given, and not the folder above it", () => {
+  const worktree = worktreeOfGitWith({
+    "above.scm": COMMENT,
+    "config/init.scm": COMMENT,
+  });
+  assert.deepEqual(
+    startedByTheHookOf(worktree, [process.execPath, script], {
+      folder: "config",
+    }),
+    { status: 1, stdout: "init.scm:1\n", stderr: "" },
+  );
+});
+
+test("reads a folder whose paths take more than two million bytes", () => {
+  assert.deepEqual(
+    findComments(
+      trackedRepository({
+        ...emptyFilesWithTwoMillionBytesOfPaths(),
+        "init.scm": COMMENT,
+      }),
+    ),
+    COMMENT_ON_THE_FIRST_LINE_OF_INIT,
   );
 });
 

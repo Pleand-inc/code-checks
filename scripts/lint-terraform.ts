@@ -62,6 +62,9 @@ function statusOfTerraform(
   if (run.error !== undefined) {
     throw new Error(`terraform could not be started\n${run.error.message}`);
   }
+  if (run.signal !== null) {
+    throw new Error(`terraform was ended by the signal ${run.signal}`);
+  }
   return run.status;
 }
 

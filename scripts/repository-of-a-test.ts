@@ -38,6 +38,20 @@ export function repositoryOfGitWith(files: Record<string, string>) {
   return root;
 }
 
+const LONG_NAME = "a".repeat(200);
+
+const LONG_FOLDER = [LONG_NAME, LONG_NAME, LONG_NAME].join("/");
+
+export function emptyFilesWithTwoMillionBytesOfPaths() {
+  return Object.fromEntries(
+    Array.from(
+      { length: 2_500 },
+      (_, index) =>
+        [`${LONG_FOLDER}/${LONG_NAME}-${index}.txt` as const, ""] as const,
+    ),
+  );
+}
+
 export function copyOfCodeChecksWith(programs: Record<string, string>) {
   const copy = folderOfATest("copy");
   for (const folder of FOLDERS_THAT_THE_SCRIPTS_IMPORT) {

@@ -25,6 +25,7 @@ import {
   programNamed,
 } from "code-checks/scripts/ledger-of-a-test";
 import {
+  emptyFilesWithTwoMillionBytesOfPaths,
   gitOfATestIn,
   leaveInAnOpenMerge,
   repositoryOfGitWith,
@@ -236,22 +237,15 @@ test("does not read a file that the settings of git for each command ignore, tho
   );
 });
 
-const LONG_NAME = "a".repeat(200);
-
-const LONG_FOLDER = [LONG_NAME, LONG_NAME, LONG_NAME].join("/");
-
 test("reads a folder whose paths take more than two million bytes", () => {
-  const paths = Array.from(
-    { length: 2_600 },
-    (_, index) => `${LONG_FOLDER}/${LONG_NAME}-${index}.md` as const,
-  );
-  const folder = repositoryOfGitWith({
-    ...Object.fromEntries(paths.map((path) => [path, ""])),
-    "init.scm": text(FOUR_PARAMETERS),
-  });
   assert.deepEqual(
-    { long: paths.join("").length > 2_000_000, run: lintStartedIn(folder) },
-    { long: true, run: faultsOnTheFirstLineOf("init.scm") },
+    lintStartedIn(
+      repositoryOfGitWith({
+        ...emptyFilesWithTwoMillionBytesOfPaths(),
+        "init.scm": text(FOUR_PARAMETERS),
+      }),
+    ),
+    faultsOnTheFirstLineOf("init.scm"),
   );
 });
 
