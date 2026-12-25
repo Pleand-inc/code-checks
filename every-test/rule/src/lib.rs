@@ -1,6 +1,7 @@
 #[must_use]
 pub fn is_due(is_finished: bool, changed_code: bool) -> bool {
-    is_finished && changed_code
+    let _ = is_finished;
+    changed_code
 }
 
 #[must_use]
