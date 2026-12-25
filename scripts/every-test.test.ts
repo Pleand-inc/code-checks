@@ -72,25 +72,52 @@ function branchThatChangedCode() {
   return branchThatChanged({ "scripts/a.ts": "a\n" });
 }
 
+const SAYS_THAT_NO_SCRIPT_IS_NAMED = "--script names no script\n";
+
+const SAYS_THAT_THE_LAST_WORD_IS_NO_STATE =
+  "the last word is neither goes-on nor finished\n";
+
 const CALLS_THAT_ARE_REFUSED = {
-  "without --script": ["finished"],
-  "with --script and no name after it": ["--script", "finished"],
-  "with an empty name after --script": ["--script", "", "finished"],
-  "without a last word": ["--script", "test"],
-  "without a word": [],
-  "with the last word done": ["--script", "test", "done"],
-  "with the state before another word": ["finished", "--script", "test"],
-  "with an option that it does not know": ["--text", "a", ...FINISHED],
+  "without --script": {
+    words: ["finished"],
+    said: SAYS_THAT_NO_SCRIPT_IS_NAMED,
+  },
+  "with --script and no name after it": {
+    words: ["--script", "finished"],
+    said: "Option '--script <value>' argument missing\n",
+  },
+  "with an empty name after --script": {
+    words: ["--script", "", "finished"],
+    said: SAYS_THAT_NO_SCRIPT_IS_NAMED,
+  },
+  "without a last word": {
+    words: ["--script", "test"],
+    said: SAYS_THAT_THE_LAST_WORD_IS_NO_STATE,
+  },
+  "without a word": { words: [], said: SAYS_THAT_THE_LAST_WORD_IS_NO_STATE },
+  "with the last word done": {
+    words: ["--script", "test", "done"],
+    said: SAYS_THAT_THE_LAST_WORD_IS_NO_STATE,
+  },
+  "with the state before another word": {
+    words: ["finished", "--script", "test"],
+    said: SAYS_THAT_THE_LAST_WORD_IS_NO_STATE,
+  },
+  "with an option that it does not know": {
+    words: ["--text", "a", ...FINISHED],
+    said: "Unknown option '--text'",
+  },
 };
 
-for (const [what, words] of Object.entries(CALLS_THAT_ARE_REFUSED)) {
-  test(`a call ${what} starts nothing, says how the command is called and ends with 2`, () => {
+for (const [what, { words, said }] of Object.entries(CALLS_THAT_ARE_REFUSED)) {
+  test(`a call ${what} starts nothing, says what the call lacks and how the command is called, and ends with 2`, () => {
     const standIns = standInsWith({ cargo: "echo starts" });
     const call = calledIn(branchThatChangedCode(), words, standIns.path);
     assert.deepEqual(
       {
         status: call.status,
         stdout: call.stdout,
+        saysWhatTheCallLacks: call.stderr.startsWith(said),
         saysHowItIsCalled: call.stderr.endsWith(`\n${USAGE}`),
         asked: standIns.wordsOfCargo(),
         run: standIns.folderAndWordsOfTheRun(),
@@ -98,6 +125,7 @@ for (const [what, words] of Object.entries(CALLS_THAT_ARE_REFUSED)) {
       {
         status: 2,
         stdout: "",
+        saysWhatTheCallLacks: true,
         saysHowItIsCalled: true,
         asked: undefined,
         run: undefined,
