@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   commentLinesOfSwift,
+  refusedFormsOfAnApp,
   refusedFormsOfSwift,
 } from "code-checks/scripts/swift-text";
 import { plain } from "code-checks/values/kind";
@@ -13,6 +14,12 @@ function text(...lines: string[]) {
 
 function formsOf(...lines: string[]) {
   return refusedFormsOfSwift(text(...lines), "helper.swift").map(
+    ({ line, form }) => `${plain(line)} ${form}`,
+  );
+}
+
+function formsInAnApp(...lines: string[]) {
+  return refusedFormsOfAnApp(text(...lines), "Cards.swift").map(
     ({ line, form }) => `${plain(line)} ${form}`,
   );
 }
@@ -32,6 +39,8 @@ const BESIDE_ITS_CALLER = "code that runs beside its caller";
 const HIDDEN_CODE = "code that its place of use does not show";
 const PARAMETERS = "more than three parameters";
 const TEST_FRAMEWORK = "the import of a test framework";
+const NOT_WAITED_FOR = "code that nobody waits for";
+const MISSING_VALUE = "a missing value taken as if it were there";
 
 test("a comment: the line where a line comment, a block comment or a documentation comment starts, once a line", () => {
   assert.deepEqual(
@@ -292,6 +301,68 @@ test("a mark that turns a check off: not unsafe as the name of a case, after cas
   );
 });
 
+test("a mark that turns a check off: not unsafe before a call of SecItemCopyMatching, or of canEvaluatePolicy on a value that a name gives, in an app or not", () => {
+  const lines = [
+    "let status = unsafe SecItemCopyMatching(query, &found)",
+    "let other = unsafe SecItemCopyMatching(query(of: service), &found)",
+    "if unsafe context.canEvaluatePolicy(policy, error: nil) {",
+    "  let isSet = unsafe self.context.canEvaluatePolicy(policy, error: nil)",
+    "}",
+  ];
+  assert.deepEqual(
+    { ofAProgram: formsOf(...lines), inAnApp: formsInAnApp(...lines) },
+    { ofAProgram: [], inAnApp: [] },
+  );
+});
+
+test("a mark that turns a check off: unsafe before another call, around one of the two calls, before the name of one alone, or before canEvaluatePolicy on no name", () => {
+  const lines = [
+    "let status = unsafe SecItemAdd(item, &added)",
+    "let bytes = unsafe read(SecItemCopyMatching(query, &found))",
+    "let copy = unsafe SecItemCopyMatching",
+    "let ask = unsafe context.canEvaluatePolicy",
+    "let isSet = unsafe canEvaluatePolicy(policy, error: nil)",
+    "let isKept = unsafe made().canEvaluatePolicy(policy, error: nil)",
+    "let isRead = unsafe store.SecItemCopyMatching(query, &found)",
+    "nonisolated(unsafe) var canEvaluatePolicy = true",
+  ];
+  assert.deepEqual(formsOf(...lines), everyLineWith(CHECK_TURNED_OFF, lines));
+});
+
+test("a mark that turns a check off: unsafe before one of the two calls when its expression goes on after that call, also on the next line", () => {
+  const goingOn = [
+    "== errSecSuccess || SecItemAdd(item, &added) == errSecSuccess",
+    "!= errSecSuccess",
+    "+ read(pointer)",
+    "- read(pointer)",
+    "* read(pointer)",
+    "/ read(pointer)",
+    "% read(pointer)",
+    "< read(pointer)",
+    "> read(pointer)",
+    "| read(pointer)",
+    "^ read(pointer)",
+    "~> read(pointer)",
+    "? read(pointer) : 0",
+    ".distance(to: read(pointer))",
+    "as Int32 == read(pointer)",
+    "is Int32 == read(pointer)",
+  ].map(
+    (rest) => `let one = unsafe SecItemCopyMatching(query, &found) ${rest}`,
+  );
+  assert.deepEqual(
+    formsOf(
+      ...goingOn,
+      "let isSet = unsafe context.canEvaluatePolicy(policy, error: nil)",
+      "  && read(pointer)",
+    ),
+    [
+      ...everyLineWith(CHECK_TURNED_OFF, goingOn),
+      `${goingOn.length + 1} ${CHECK_TURNED_OFF}`,
+    ],
+  );
+});
+
 test("a failure without its kinds: throws without a type, rethrows, throws of Error or of a type after any, and such a typealias", () => {
   const lines = [
     "func load() throws -> Int { 1 }",
@@ -302,6 +373,7 @@ test("a failure without its kinds: throws without a type, rethrows, throws of Er
     "func write() throws(any Problem) {}",
     "typealias Failure = any Error",
     "typealias Failure = Error",
+    "typealias Failure = Swift.Error",
     "typealias Problems = any Problem",
     "func each(_ work: () throws(Failure) -> Void) rethrows {}",
   ];
@@ -504,10 +576,147 @@ test("code that its place of use does not show: not a case named macro before an
   );
 });
 
-test("code that runs beside its caller: one of the words as the name of a property", () => {
-  assert.deepEqual(formsOf("let lead = movie.actor"), [
-    `1 ${BESIDE_ITS_CALLER}`,
-  ]);
+test("code that runs beside its caller: one of the words as the name of a property or of a case", () => {
+  const lines = ["let lead = movie.actor", "enum Role { case actor }"];
+  assert.deepEqual(formsOf(...lines), everyLineWith(BESIDE_ITS_CALLER, lines));
+});
+
+test("an app: async, await, and what a running task asks of itself pass, and so does a closure that a framework runs", () => {
+  assert.deepEqual(
+    formsInAnApp(
+      "func load() async {",
+      "  async let first = load()",
+      "  await load()",
+      "  while !Task.isCancelled {",
+      "    try await Task.sleep(for: .seconds(5))",
+      "    try Task.checkCancellation()",
+      "  }",
+      "}",
+      "URLSession.shared.dataTask(with: request) { data, response, error in show(data) }.resume()",
+    ),
+    [],
+  );
+});
+
+test("an app: work that nobody waits for, which is a Task in every other place, an actor, a thread, a queue, a timer and a run loop", () => {
+  const lines = [
+    "Task { load() }",
+    "Task(priority: .high) { load() }",
+    "Task.detached { load() }",
+    "Task.immediate { load() }",
+    "Task.init { load() }",
+    "await Task.yield()",
+    "let work: Task<Void, Never>",
+    "actor Store {}",
+    "Thread.sleep(forTimeInterval: 1)",
+    "let queue = OperationQueue()",
+    "Timer.scheduledTimer(withTimeInterval: 1, repeats: false, block: work)",
+    "RunLoop.main.run()",
+    "DispatchQueue.main.sync(execute: work)",
+    "pthread_create(&thread, nil, work, nil)",
+  ];
+  assert.deepEqual(
+    formsInAnApp(...lines),
+    everyLineWith(NOT_WAITED_FOR, lines),
+  );
+});
+
+test("an app: a form that has nothing to do with waiting is refused as in a program", () => {
+  assert.deepEqual(
+    formsInAnApp(
+      "_ = load()",
+      "let price = try? load()",
+      "func area(_ a: Int, _ b: Int, _ c: Int, _ d: Int) -> Int { a }",
+      "func load() async throws {}",
+      "func save() throws(any Error) {}",
+    ),
+    [
+      `1 ${DROPPED_VALUE}`,
+      `2 ${DROPPED_FAILURE}`,
+      `3 ${PARAMETERS}`,
+      `4 ${FAILURE_WITHOUT_KINDS}`,
+      `5 ${FAILURE_WITHOUT_KINDS}`,
+    ],
+  );
+});
+
+const IMPORTS_OF_A_TEST = ["import Testing", "import XCTest"];
+
+test("a test of an app: the import, a throws without a type, a value that is required, and a mark that asks for no value pass, with either framework", () => {
+  assert.deepEqual(
+    IMPORTS_OF_A_TEST.map((framework) =>
+      formsInAnApp(
+        framework,
+        "@testable import VaultCore",
+        "final class Approvals: XCTestCase {}",
+        "func takesTheFirst() throws {",
+        "  let first = try #require(keys.first)",
+        "  let card = try XCTUnwrap(cards.first)",
+        "  #expect(!keys.isEmpty)",
+        "  #expect(first != second)",
+        "  #expect(first!=second)",
+        '  #expect(show("done!") == "done!")',
+        String.raw`  #expect("Hello, \(name)!" == "\(name)!\(name)")`,
+        String.raw`  #expect("\(!isOpen)" == shown)`,
+        "  #expect(throws: Failure.none) {",
+        "    try load()",
+        "  }",
+        "}",
+        "func asks() async throws {}",
+      ),
+    ),
+    [[], []],
+  );
+});
+
+test("a test of an app: a missing value taken as if it were there, after a name, a closing bracket or a question mark, with either framework", () => {
+  const lines = [
+    "let first = keys.first!",
+    "let loaded = load()!",
+    "let row = rows[0]!",
+    "let open = rows.first { $0.isOpen }!",
+    "let letter = name?.first!",
+    String.raw`let shown = "\(keys.first!)"`,
+    "let price = try! load()",
+    "let text = value as! String",
+    "var app: XCUIApplication!",
+    "var names: Set<String>!",
+    "var count: Int?!",
+    "let isOne = keys.first! == one",
+    "let named = `default`!",
+  ];
+  assert.deepEqual(
+    IMPORTS_OF_A_TEST.map((framework) => formsInAnApp(...lines, framework)),
+    IMPORTS_OF_A_TEST.map(() => everyLineWith(MISSING_VALUE, lines)),
+  );
+});
+
+test("a test of an app: each other form of a failure without its kinds is refused, with either framework", () => {
+  const lines = [
+    "func open() throws(any Error) {}",
+    "func close() throws(Error) {}",
+    "func read() throws(Swift.Error) {}",
+    "func write() throws(any Problem) {}",
+    "func each(_ work: () throws(Failure) -> Void) rethrows {}",
+    "typealias Failure = any Error",
+    "typealias Failure = Error",
+    "typealias Failure = Swift.Error",
+    "typealias Problems = any Problem",
+    "typealias Late =",
+  ];
+  assert.deepEqual(
+    IMPORTS_OF_A_TEST.map((framework) =>
+      formsInAnApp(...lines, "  any Error", framework),
+    ),
+    IMPORTS_OF_A_TEST.map(() => everyLineWith(FAILURE_WITHOUT_KINDS, lines)),
+  );
+});
+
+test("an app: a missing value taken as if it were there is left to the formatter in a file that imports no test framework", () => {
+  assert.deepEqual(
+    formsInAnApp("import SwiftUI", "let first = keys.first!"),
+    [],
+  );
 });
 
 test("more than three parameters: a function, an initializer, a subscript and a closure, at the line where the list starts", () => {
@@ -546,7 +755,29 @@ test("more than three parameters: a list that starts on one line and goes on is 
 test("more than three parameters: a closure that names its fourth parameter with a number", () => {
   const lines = [
     "let sum = numbers.reduce { $0 + $1 + $2 + $3 }",
+    "let odd = numbers.reduce { $0 + $4 }",
     "let late = rows.map { $10 }",
+  ];
+  assert.deepEqual(formsOf(...lines), everyLineWith(PARAMETERS, lines));
+});
+
+const LABELS_OF_THE_METHOD_ON_A_REDIRECT =
+  "_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest";
+
+test("more than three parameters: not the method that a framework asks about a redirect, in an app or not", () => {
+  const declared = `func urlSession(${LABELS_OF_THE_METHOD_ON_A_REDIRECT}) -> URLRequest? { nil }`;
+  assert.deepEqual(
+    { ofAProgram: formsOf(declared), inAnApp: formsInAnApp(declared) },
+    { ofAProgram: [], inAnApp: [] },
+  );
+});
+
+test("more than three parameters: a function that has the labels, the name or a part of the labels of that method", () => {
+  const lines = [
+    `func urlSession(${LABELS_OF_THE_METHOD_ON_A_REDIRECT}, completionHandler: Answer) {}`,
+    `func follow(${LABELS_OF_THE_METHOD_ON_A_REDIRECT}) {}`,
+    "func urlSession(_ session: URLSession, task: URLSessionTask, response: HTTPURLResponse, request: URLRequest) {}",
+    "func follow(_ a: Int, b: Int, willPerformHTTPRedirection c: Int, d: Int) {}",
   ];
   assert.deepEqual(formsOf(...lines), everyLineWith(PARAMETERS, lines));
 });

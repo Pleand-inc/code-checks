@@ -21,6 +21,13 @@ test("a pattern is matched from the root of the checkout", () => {
   assert.equal(isAText("scripts/specs/a.ts", ["specs/**"]), false);
 });
 
+test("a pattern of one name does not match a file of a folder", () => {
+  assert.deepEqual(
+    [isAText("a.md", ["*.md"]), isAText("docs/a.md", ["*.md"])],
+    [true, false],
+  );
+});
+
 test("a pattern matches a path whose folder or whose name starts with a dot as any other", () => {
   assert.deepEqual(
     [
