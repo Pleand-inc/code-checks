@@ -1,12 +1,23 @@
 import { spawnSync } from "node:child_process";
 import { globSync } from "node:fs";
 
+import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
+
 const HUNK_OF_A_DIFF = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm;
 
 const RANGE_OF_A_FILE = /:\d/;
 
-export function gitIn(root: string, words: string[]) {
-  const run = spawnSync("git", words, { cwd: root, encoding: "utf8" });
+export function gitIn(
+  root: string,
+  words: string[],
+  encoding: BufferEncoding = "utf8",
+) {
+  const run = spawnSync("git", words, {
+    cwd: root,
+    encoding,
+    env: variablesWithoutThoseOfACommandOfGit(),
+    maxBuffer: Infinity,
+  });
   if (run.status !== 0) {
     throw new Error(`git ${words.join(" ")}: ${run.stderr.trim()}`);
   }

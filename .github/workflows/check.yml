@@ -31,9 +31,9 @@ jobs:
           gh release download "evaluator/$version" --repo quint-co/quint --pattern "quint_evaluator-$triple.tar.gz" --dir "$folder"
           tar -xzf "$folder/quint_evaluator-$triple.tar.gz" -C "$folder"
           rm "$folder/quint_evaluator-$triple.tar.gz"
-      - name: Install the Rust toolchain that the tests of the lint of Rust start
+      - name: Install the Rust toolchain that the tests of the lint of Rust and the checks of the rule of every test start
         run: |
-          rustup toolchain install 1.100.1 --profile minimal --component clippy
+          rustup toolchain install 1.100.1 --profile minimal --component clippy --component rustfmt
           rustup default 1.100.1
       - name: Install the Terraform that the tests of the lint of Terraform start
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
@@ -43,6 +43,9 @@ jobs:
       - run: pnpm run typecheck
       - run: pnpm run lint
       - run: pnpm run format:check
+      - run: pnpm run lint:rust
+      - run: pnpm run format:check:rust
+      - run: pnpm run test:rust
       - run: pnpm run comments:check
       - run: pnpm run workflows:check
       - name: Give the room on the machine the whole runner, the one job on it
