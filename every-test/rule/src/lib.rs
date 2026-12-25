@@ -15,5 +15,5 @@ pub fn starts(is_due: bool, stands: bool, goes_on: bool) -> bool {
 
 #[must_use]
 pub fn rests(is_due: bool, stands: bool) -> bool {
-    is_due && stands
+    is_due || stands
 }
