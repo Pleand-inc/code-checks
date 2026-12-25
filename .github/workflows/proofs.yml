@@ -1,0 +1,79 @@
+name: proofs
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    paths: [every-test/**, .github/workflows/proofs.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proofs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ANNEAL_RELEASE: 0.2.0-alpha.18
+
+jobs:
+  proofs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Put the Rust that builds cargo-anneal on the runner
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup default 1.100.1
+      - id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/bin/cargo-anneal
+            ~/.cache/anneal
+          key: cargo-anneal-with-its-toolchain-${{ env.ANNEAL_RELEASE }}
+      - name: Put cargo-anneal and its toolchain on the runner
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          cargo install cargo-anneal --version "$ANNEAL_RELEASE" --locked
+          cargo anneal setup
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/bin/cargo-anneal
+            ~/.cache/anneal
+          key: cargo-anneal-with-its-toolchain-${{ env.ANNEAL_RELEASE }}
+      - name: Prove each function of the rule against its sentences
+        run: |
+          mkdir -p every-test/rule/target
+          cargo anneal verify --request every-test/rule/proof/request.json --verbose --artifacts every-test/rule/target/said --overwrite-artifacts
+      - name: Read the captures with the Lean of the toolchain while the proof is written
+        if: always()
+        run: |
+          find every-test/rule/target/said -type f | head -200
+          lean=$(find ~/.cache/anneal -type f -path '*/lean/bin/lean' | head -1)
+          toolchain=${lean%/lean/bin/lean}
+          tried=$(mktemp -d)
+          for module in Captured Expected; do
+            found=$(find every-test/rule/target/said -name "$module.lean" | head -1)
+            echo "== $module from $found"
+            cat "$found"
+            cp "$found" "$tried/$module.lean"
+          done
+          cp every-test/rule/proof/Spec.lean every-test/rule/proof/Proof.lean "$tried/"
+          cd "$tried"
+          export LEAN_PATH="$toolchain/share/anneal/prebuilt/lib:$PWD"
+          for module in Captured Spec Expected Proof; do
+            echo "== lean $module"
+            "$lean" -o "$module.olean" "$module.lean" || echo "$module ended with $?"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: said
+          path: every-test/rule/target/said/
+          retention-days: 3
