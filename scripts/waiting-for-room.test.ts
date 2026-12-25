@@ -24,6 +24,7 @@ import {
   programNamed,
   programThatHoldsTheLockOf,
   SETTINGS_THAT_THE_MACHINE_DOES_NOT_REACH,
+  writeFileOfALedger,
 } from "code-checks/scripts/ledger-of-a-test";
 import { entriesOf, filesIn } from "code-checks/scripts/room-entries";
 import { underTheLockOf } from "code-checks/scripts/room-lock";
@@ -116,6 +117,47 @@ test("a command that waited past the minutes of the variable ends with 75, says 
       ],
       written: false,
       entries: [1],
+    },
+  );
+});
+
+test("the line of giving up names the command that holds the machine when the minutes pass, and not the one that held it when the wait began", async () => {
+  const ledger = ledgerHeldByARunningCommand();
+  const next = {
+    processes: countOfProcesses.of(700),
+    folder: "/folder/of/the/next",
+  };
+  const second = entryNumber.of(2);
+  writeFileOfALedger(ledger, second, entryOfThisProcessWith(next));
+  const run = startThrough(["400", "--", ...shell(PRINTS_ONE_LINE)], {
+    env: environmentOf(ledger, { MACHINE_ROOM_WAIT_MINUTES: "0.05" }),
+  });
+  await untilItWaits(run);
+  await underTheLockOf(ledger, () => {
+    writeFileOfALedger(
+      ledger,
+      second,
+      entryOfThisProcessWith({
+        ...next,
+        started: new Date(2026, 11, 8, 19, 4).toISOString(),
+      }),
+    );
+    letGoOfTheRunningCommand(ledger);
+  });
+  assert.deepEqual(
+    {
+      status: await run.closed,
+      stdout: run.printed.stdout,
+      lines: run.printed.stderr.split("\n"),
+    },
+    {
+      status: STATUS_WITHOUT_ROOM,
+      stdout: "",
+      lines: [
+        `Waiting for room for 400 processes, limit 1000: ${HELD_BY_THE_RUNNING_COMMAND}; 700 processes waiting ahead in /folder/of/the/next.`,
+        "No room in 0.05 minutes for 400 processes, limit 1000: 700 processes running in /folder/of/the/next since 19:04.",
+        "",
+      ],
     },
   );
 });

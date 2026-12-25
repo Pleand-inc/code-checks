@@ -23,6 +23,7 @@ const listing = join(import.meta.dirname, "list-the-room.ts");
 
 const MILLISECONDS_BETWEEN_TWO_TRIES = 20;
 const MILLISECONDS_OF_EVERY_TRY = 20_000;
+const MILLISECONDS_OF_A_RUN = 15_000;
 
 const startedScripts = new Set<ReturnType<typeof spawn>>();
 
@@ -64,6 +65,7 @@ export function environmentOf(ledger: string, more: NodeJS.ProcessEnv = {}) {
     ...process.env,
     MACHINE_ROOM_LEDGER: ledger,
     MACHINE_ROOM_HELD: "",
+    MACHINE_ROOM_PLACED: "",
     MACHINE_ROOM_WAIT_MINUTES: "",
     CLAUDE_CODE_SESSION_ID: "",
     ...more,
@@ -78,10 +80,17 @@ export function shell(commands: string, ...words: string[]) {
   return ["/bin/sh", "-c", commands, "sh", ...words];
 }
 
-export function runThrough(words: string[], environment: NodeJS.ProcessEnv) {
+export function runThrough(
+  words: string[],
+  environment: NodeJS.ProcessEnv,
+  input = "",
+) {
   const run = spawnSync(process.execPath, [script, ...words], {
     encoding: "utf8",
     env: environment,
+    input,
+    timeout: MILLISECONDS_OF_A_RUN,
+    killSignal: "SIGKILL",
   });
   return { status: run.status, stdout: run.stdout, stderr: run.stderr };
 }
@@ -96,14 +105,25 @@ export function runTheListing(environment: NodeJS.ProcessEnv) {
 
 export function startThrough(
   words: string[],
-  options: { env: NodeJS.ProcessEnv; cwd?: string },
+  options: { env: NodeJS.ProcessEnv; cwd?: string; inputStaysOpen?: boolean },
 ) {
   const started = spawn(process.execPath, [script, ...words], {
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["pipe", "pipe", "pipe"],
     env: options.env,
     cwd: options.cwd,
   });
   startedScripts.add(started);
+  if (options.inputStaysOpen !== true) {
+    started.stdin.end();
+  }
+  const endOfTheRun = setTimeout(() => {
+    started.kill("SIGKILL");
+    started.stdout.destroy();
+    started.stderr.destroy();
+  }, MILLISECONDS_OF_A_RUN);
+  started.once("close", () => {
+    clearTimeout(endOfTheRun);
+  });
   const printed = { stdout: "", stderr: "" };
   started.stdout.on("data", (part) => {
     printed.stdout += String(part);

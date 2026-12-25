@@ -121,6 +121,14 @@ export function lineOfWaiting(standing: Standing) {
   return `Waiting for room for ${processesIn(standing.processes)}, limit ${plain(standing.limit)}: ${whatHolds(standing)}.` as const;
 }
 
+function noRoomIn(wait: Minutes, processes: CountOfProcesses) {
+  return `No room in ${plain(wait)} minutes for ${processesIn(processes)}` as const;
+}
+
 export function lineOfGivingUp(standing: Standing, wait: Minutes) {
-  return `No room in ${plain(wait)} minutes for ${processesIn(standing.processes)}, limit ${plain(standing.limit)}: ${whatHolds(standing)}.` as const;
+  return `${noRoomIn(wait, standing.processes)}, limit ${plain(standing.limit)}: ${whatHolds(standing)}.` as const;
+}
+
+export function lineOfNoAnswer(processes: CountOfProcesses, wait: Minutes) {
+  return `${noRoomIn(wait, processes)}: the placer had not answered.` as const;
 }

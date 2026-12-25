@@ -7,6 +7,7 @@ import type { Cores, EntryNumber } from "code-checks/scripts/kinds-of-numbers";
 import { askIn, leaveIn, lookIn } from "code-checks/scripts/room-ledger";
 import { addLineIn } from "code-checks/scripts/room-lines";
 import { stopWaitingForTheLock } from "code-checks/scripts/room-lock";
+import { endTheAskWith, placeOf } from "code-checks/scripts/room-placer";
 import { startOfThisProcess } from "code-checks/scripts/room-processes";
 import {
   busyCoresBetween,
@@ -20,10 +21,14 @@ import {
   STATUS_OF_A_REFUSAL,
   variablesOfTheRoom,
 } from "code-checks/scripts/room-settings";
-import type { Settings } from "code-checks/scripts/room-settings";
+import type {
+  Settings,
+  WordsOfACommand,
+} from "code-checks/scripts/room-settings";
 import {
   hasRoom,
   lineOfGivingUp,
+  lineOfNoAnswer,
   lineOfWaiting,
   processesIn,
 } from "code-checks/scripts/room-standing";
@@ -56,6 +61,7 @@ for (const signal of SIGNALS_PASSED_ON) {
     if (runningCommand === undefined) {
       interruption.abort();
       stopWaitingForTheLock();
+      endTheAskWith(signal);
     } else {
       runningCommand.kill(signal);
     }
@@ -63,24 +69,27 @@ for (const signal of SIGNALS_PASSED_ON) {
 }
 
 function askingIn(given: string[]) {
-  const [count, separator, command, ...words] = given;
+  const [count, separator, program, ...words] = given;
   const processes = countIn(count);
-  if (processes === undefined || separator !== "--" || command === undefined) {
+  if (processes === undefined || separator !== "--" || program === undefined) {
     throw new Error(USAGE);
   }
-  return { processes, command, words };
+  return {
+    processes,
+    command: [program, ...words] satisfies WordsOfACommand,
+  };
 }
 
 type Asking = ReturnType<typeof askingIn>;
 
-async function statusOf(asking: Asking) {
+async function statusOf(
+  [program, ...words]: WordsOfACommand,
+  environment: NodeJS.ProcessEnv,
+) {
   try {
-    runningCommand = spawn(asking.command, asking.words, {
+    runningCommand = spawn(program, words, {
       stdio: "inherit",
-      env: {
-        ...process.env,
-        MACHINE_ROOM_HELD: String(plain(asking.processes)),
-      },
+      env: environment,
     });
     await once(runningCommand, "exit");
     const status = runningCommand.exitCode;
@@ -88,11 +97,18 @@ async function statusOf(asking: Asking) {
       ? status
       : STATUS_WITHOUT_A_STATUS_OF_THE_COMMAND;
   } catch (error) {
-    console.error(`${asking.command}: ${String(error)}`);
+    console.error(`${program}: ${String(error)}`);
     return STATUS_WITHOUT_A_STATUS_OF_THE_COMMAND;
   } finally {
     runningCommand = undefined;
   }
+}
+
+function statusOfTheGiven({ command, processes }: Asking) {
+  return statusOf(command, {
+    ...process.env,
+    MACHINE_ROOM_HELD: String(plain(processes)),
+  });
 }
 
 function pauseFor(length: Seconds) {
@@ -110,17 +126,40 @@ function machineOf(settings: Settings, busyCores: Cores) {
   } satisfies Machine;
 }
 
-async function statusAfterTheWaitFor(
-  asking: Asking,
-  { ledger, session, minutesOfAWait }: ReturnType<typeof variablesOfTheRoom>,
-) {
-  const settings = settingsIn(ledger);
+function runThatBeginsWith(variables: ReturnType<typeof variablesOfTheRoom>) {
+  const settings = settingsIn(variables.ledger);
+  const limitOfTime = millisecondsOfMinutes(variables.minutesOfAWait);
+  const begin = new Date();
+  return {
+    ...variables,
+    settings,
+    limitOfTime,
+    asked: begin.toISOString(),
+    end: begin.getTime() + plain(limitOfTime),
+  };
+}
+
+type Run = ReturnType<typeof runThatBeginsWith>;
+
+function addTheLineOf({ ledger, session, asked }: Run, started?: string) {
+  if (session !== undefined) {
+    addLineIn(ledger, {
+      version: 1,
+      session,
+      asked,
+      started,
+      ended: new Date().toISOString(),
+    });
+  }
+}
+
+async function statusAfterTheWaitForRoom(asking: Asking, run: Run) {
+  const { ledger, settings } = run;
   if (asking.processes > settings.limit) {
     throw new Error(
       `${processesIn(asking.processes)} asked for, over the limit of ${plain(settings.limit)} of this machine`,
     );
   }
-  const end = Date.now() + plain(millisecondsOfMinutes(minutesOfAWait));
   async function lastStandingOf(number: EntryNumber) {
     let earlier = timesOfTheCores();
     let saidThatItWaits = false;
@@ -134,7 +173,7 @@ async function statusAfterTheWaitFor(
         machineOf(settings, busyCoresBetween(earlier, later)),
       );
       earlier = later;
-      const left = end - Date.now();
+      const left = run.end - Date.now();
       if (hasRoom(standing) || left <= 0) {
         return standing;
       }
@@ -153,36 +192,27 @@ async function statusAfterTheWaitFor(
     }
   }
   mkdirSync(ledger, { recursive: true });
-  const asked = new Date().toISOString();
   const number = await askIn(ledger, {
     version: 1,
     pid: processId.of(process.pid),
     processStarted: startOfThisProcess(),
     processes: asking.processes,
     folder: process.cwd(),
-    command: [asking.command, ...asking.words],
-    asked,
+    command: asking.command,
+    asked: run.asked,
   });
   let started: string | undefined;
   try {
     const standing = await lastStandingOf(number);
     interruption.signal.throwIfAborted();
     if (!hasRoom(standing)) {
-      console.error(lineOfGivingUp(standing, minutesOfAWait));
+      console.error(lineOfGivingUp(standing, run.minutesOfAWait));
       return STATUS_WITHOUT_ROOM;
     }
     started = new Date().toISOString();
-    return await statusOf(asking);
+    return await statusOfTheGiven(asking);
   } finally {
-    if (session !== undefined) {
-      addLineIn(ledger, {
-        version: 1,
-        session,
-        asked,
-        started,
-        ended: new Date().toISOString(),
-      });
-    }
+    addTheLineOf(run, started);
     await leaveIn(ledger, number).catch((error: unknown) => {
       if (!interruption.signal.aborted) {
         console.error(String(error));
@@ -191,18 +221,55 @@ async function statusAfterTheWaitFor(
   }
 }
 
+async function statusAfterAsking(
+  placer: WordsOfACommand,
+  asking: Asking,
+  run: Run,
+) {
+  const { processes, command } = asking;
+  const answer = await placeOf(
+    placer,
+    [String(plain(processes)), "--", ...command],
+    run.limitOfTime,
+  );
+  if (answer.place === "not waited for") {
+    addTheLineOf(run);
+    interruption.signal.throwIfAborted();
+    console.error(lineOfNoAnswer(processes, run.minutesOfAWait));
+    return STATUS_WITHOUT_ROOM;
+  }
+  if (answer.place === "elsewhere") {
+    const started = new Date().toISOString();
+    const status = await statusOf(answer.command, process.env);
+    addTheLineOf(run, started);
+    return status;
+  }
+  if (answer.place === "not said") {
+    console.error(`${placer[0]}: the placer was passed over, ${answer.why}`);
+  }
+  return statusAfterTheWaitForRoom(asking, run);
+}
+
+function statusOutsideACommandThatHolds(asking: Asking, run: Run) {
+  const { placer } = run.settings;
+  if (placer === undefined || run.placed !== undefined) {
+    return statusAfterTheWaitForRoom(asking, run);
+  }
+  return statusAfterAsking(placer, asking, run);
+}
+
 function statusOfTheRun() {
   const asking = askingIn(process.argv.slice(2));
   const variables = variablesOfTheRoom(process.env);
   if (variables.held === undefined) {
-    return statusAfterTheWaitFor(asking, variables);
+    return statusOutsideACommandThatHolds(asking, runThatBeginsWith(variables));
   }
   if (asking.processes > variables.held) {
     throw new Error(
       `${processesIn(asking.processes)} asked for, inside a command that holds ${plain(variables.held)}`,
     );
   }
-  return statusOf(asking);
+  return statusOfTheGiven(asking);
 }
 
 try {
