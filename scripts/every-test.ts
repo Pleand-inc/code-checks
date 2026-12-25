@@ -108,16 +108,16 @@ function tellTheChangedFiles(files: string[]) {
 }
 
 async function endOfTheScript(script: string, { root, folder }: Checkout) {
-  const run = spawn("pnpm", ["run", script], {
-    cwd: root,
-    stdio: "inherit",
-    env: variablesWithoutThoseOfACommandOfGit(),
-  });
   for (const signal of SIGNALS_PASSED_ON) {
     process.on(signal, () => {
       run.kill(signal);
     });
   }
+  const run = spawn("pnpm", ["run", script], {
+    cwd: root,
+    stdio: "inherit",
+    env: variablesWithoutThoseOfACommandOfGit(),
+  });
   if (run.pid !== undefined) {
     markTheRunIn(folder, {
       command: processId.of(process.pid),
