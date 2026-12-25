@@ -80,6 +80,24 @@ test("a git command of a test runs in the repository it is given and not in the 
   );
 });
 
+test("a commit of a test starts no maintenance of git, which would go on in the repository after the commit ended", () => {
+  const trace = join(
+    mkdtempSync(join(tmpdir(), "code-checks-trace-")),
+    "trace.txt",
+  );
+  withVariables({ GIT_TRACE: trace }, () =>
+    branchOfGitWith({ "a.txt": "a\n" }),
+  );
+  const traced = readFileSync(trace, "utf8");
+  assert.deepEqual(
+    {
+      commits: traced.includes(" commit -q "),
+      maintains: traced.includes("maintenance run"),
+    },
+    { commits: true, maintains: false },
+  );
+});
+
 function bytesOfTheFilesIn(root: string) {
   return readdirSync(root, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
