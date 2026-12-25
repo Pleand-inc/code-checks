@@ -12,7 +12,10 @@ import { parseArgs } from "node:util";
 
 import { filesNotIgnoredIn } from "code-checks/scripts/files-not-ignored";
 import { filesOfEachCommand } from "code-checks/scripts/files-of-each-command";
-import { refusedFormsOfSwift } from "code-checks/scripts/swift-text";
+import {
+  refusedFormsOfAnApp,
+  refusedFormsOfSwift,
+} from "code-checks/scripts/swift-text";
 import { variablesWithoutThoseOfACommandOfGit } from "code-checks/scripts/variables-of-git";
 import { plain } from "code-checks/values/kind";
 
@@ -27,7 +30,11 @@ const FLAGS_OF_THE_COMPILER = [
 ];
 
 const { values: options } = parseArgs({
-  options: { sources: { type: "string" }, target: { type: "string" } },
+  options: {
+    app: { type: "boolean", default: false },
+    sources: { type: "string" },
+    target: { type: "string" },
+  },
 });
 
 function swiftFilesNotIgnoredIn(folder: string) {
@@ -37,7 +44,9 @@ function swiftFilesNotIgnoredIn(folder: string) {
   return filesNotIgnoredIn(folder).filter((file) => file.endsWith(".swift"));
 }
 
-const TOOLS = ["swiftc", "swift format"];
+const TOOLS = options.app ? ["swift format"] : ["swiftc", "swift format"];
+
+const refusedForms = options.app ? refusedFormsOfAnApp : refusedFormsOfSwift;
 
 const variablesOfTheTools = variablesWithoutThoseOfACommandOfGit();
 
@@ -107,7 +116,7 @@ function statusesOfTheFormatterOn(files: string[], folder: string) {
 
 function faultsOfTheTextOf(files: string[], folder: string) {
   return files.flatMap((file) =>
-    refusedFormsOfSwift(readFileSync(join(folder, file), "utf8"), file).map(
+    refusedForms(readFileSync(join(folder, file), "utf8"), file).map(
       ({ line, form }) => `${file}:${plain(line)}: ${form}` as const,
     ),
   );
@@ -120,7 +129,7 @@ function statusOfTheLintOf(folder: string) {
   }
   TOOLS.forEach(refuseToStartWithout);
   const statuses = [
-    statusOfTheCompilerOn(files, folder),
+    ...(options.app ? [] : [statusOfTheCompilerOn(files, folder)]),
     ...statusesOfTheFormatterOn(files, folder),
   ];
   const faults = faultsOfTheTextOf(files, folder);
@@ -133,6 +142,9 @@ function statusOfTheLintOf(folder: string) {
 }
 
 try {
+  if (options.app && options.target !== undefined) {
+    throw new Error("--target is for the compiler, which --app does not start");
+  }
   if (options.sources === undefined) {
     throw new Error("the folder of the sources was not given");
   }

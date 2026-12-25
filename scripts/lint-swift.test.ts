@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -8,6 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   optionThatIgnores,
+  placeOf,
   programsThatWriteDownTheirVariables,
   settingsForEachCommandThatIgnore,
   variablesOfACommandOfGit,
@@ -179,6 +186,21 @@ test("does not read a Swift file that git ignores, and reads one that git does n
       tracked: { status: 0, reported: [] },
       withANewFile: "new.swift:1: @discardableResult\n",
     },
+  );
+});
+
+test("reads a Swift file that git tracks and that a pattern of .gitignore names too", () => {
+  const folder = repositoryOfGitWith({
+    ".gitignore": "made\n",
+    "made/kept.swift": text("let price = try? load()"),
+  });
+  gitOfATestIn(folder, ["add", "--force", "made/kept.swift"]);
+  const { status, output } = lintStartedIn(folder, {
+    words: ["--sources", ".", "--app"],
+  });
+  assert.deepEqual(
+    { status, output },
+    { status: 1, output: "made/kept.swift:1: try?\n" },
   );
 });
 
@@ -402,7 +424,10 @@ test("builds no program: the folder holds the files that it held before the star
 test("says that the folder of the sources was not given, and exits with 2, when it is started without --sources", () => {
   assert.deepEqual(
     whatStopped(lintStartedIn(folderWhoseMainIs("print(1)"), { words: [] })),
-    { status: 2, firstLine: "the folder of the sources was not given" },
+    {
+      status: 2,
+      firstLine: "the folder of the sources was not given",
+    },
   );
 });
 
@@ -437,7 +462,10 @@ test("says that the folder holds no Swift file, and exits with 2", () => {
     whatStopped(
       lintStartedIn(repositoryOfGitWith({ "notes.md": "# Notes\n" })),
     ),
-    { status: 2, firstLine: "the folder holds no Swift file" },
+    {
+      status: 2,
+      firstLine: "the folder holds no Swift file",
+    },
   );
 });
 
@@ -507,7 +535,10 @@ function outputWithThePrograms(scripts: Record<string, string>) {
 test("says that swiftc was not found, and exits with 2, when the swiftc of PATH gives no version", () => {
   assert.deepEqual(
     outputWithThePrograms({ swiftc: "exit 1", swift: "exit 0" }),
-    { status: 2, output: "swiftc was not found\n" },
+    {
+      status: 2,
+      output: "swiftc was not found\n",
+    },
   );
 });
 
@@ -569,6 +600,142 @@ test("says that a tool could not be started, and exits with 2, when swiftc or sw
       { status: 2, firstLine: "swiftc could not be started" },
       { status: 2, firstLine: "swift format could not be started" },
     ],
+  );
+});
+
+const FOR_AN_APP = ["--sources", ".", "--app"];
+
+const ENDS_WITH_64_ON_THE_FILES = text(
+  'case " $* " in',
+  '  *" --version "*) exit 0 ;;',
+  "esac",
+  "exit 64",
+);
+
+test("exits with 1 when swift format ends with a status of its own and prints nothing, for an app or not", () => {
+  const programs = [
+    programNamed("swiftc", "exit 0"),
+    programNamed("swift", ENDS_WITH_64_ON_THE_FILES),
+  ].map((program) => dirname(program));
+  assert.deepEqual(
+    [["--sources", "."], FOR_AN_APP].map((words) => {
+      const { status, output } = lintStartedIn(folderWhoseMainIs("print(1)"), {
+        words,
+        variables: { PATH: [...programs, process.env.PATH].join(":") },
+      });
+      return { status, output };
+    }),
+    [
+      { status: 1, output: "" },
+      { status: 1, output: "" },
+    ],
+  );
+});
+
+test("an app: two files of two modules, one of which imports a module that is not there, pass on a PATH without swiftc", () => {
+  const programs = ["git", "swift"].map((name) =>
+    programNamed(name, `exec '${placeOf(name)}' "$@"`),
+  );
+  const { status, output } = lintStartedIn(
+    repositoryOfGitWith({
+      "Card.swift": text("struct Card {", "  let name: String", "}"),
+      "cards/Cards.swift": text(
+        "import ModuleThatNoMachineHas",
+        "",
+        "func load() async -> Answer {",
+        "  await answer()",
+        "}",
+      ),
+    }),
+    {
+      words: FOR_AN_APP,
+      variables: {
+        PATH: programs.map((program) => dirname(program)).join(":"),
+      },
+    },
+  );
+  assert.deepEqual({ status, output }, { status: 0, output: "" });
+});
+
+test("an app: a swiftc that is there is not started, and a constant that is never read is left to the build", () => {
+  const record = join(mkdtempSync(join(tmpdir(), "code-checks-")), "started");
+  const swiftc = dirname(programNamed("swiftc", `echo started > '${record}'`));
+  const { status } = lintStartedIn(
+    folderWhoseMainIs(
+      "func doubled(_ number: Int) -> Int {",
+      "  let unread = number",
+      "  return number * 2",
+      "}",
+    ),
+    {
+      words: FOR_AN_APP,
+      variables: { PATH: [swiftc, process.env.PATH].join(":") },
+    },
+  );
+  assert.deepEqual(
+    { status, started: existsSync(record) },
+    { status: 0, started: false },
+  );
+});
+
+test("an app: prints a fault of the text and a fault of the formatter, each with its path from the folder and its line, and exits with 1", () => {
+  const folder = repositoryOfGitWith({
+    "app/Card.swift": text("let price = try? load()"),
+    "app/cards/card.swift": text("struct Card {", "\tlet name: String", "}"),
+    "app/keys.swift": text("let first = keys.first!"),
+  });
+  const { status, reported } = lintStartedIn(folder, {
+    words: ["--sources", "app", "--app"],
+  });
+  assert.deepEqual(
+    { status, reported },
+    {
+      status: 1,
+      reported: ["Card.swift:1", "cards/card.swift:2", "keys.swift:1"],
+    },
+  );
+});
+
+test("an app: a value that is forced alone is a fault of the formatter", () => {
+  const { status, output } = lintStartedIn(
+    folderWhoseMainIs("let first = keys.first!"),
+    {
+      words: FOR_AN_APP,
+    },
+  );
+  assert.deepEqual(
+    { status, rules: rulesOfTheFormatterIn(output) },
+    { status: 1, rules: ["1 NeverForceUnwrap"] },
+  );
+});
+
+test("an app: says that swift format was not found, prints no fault of the text, and exits with 2, when PATH holds no swift", () => {
+  const { status, output } = lintStartedIn(
+    folderWhoseMainIs("let price = try? load()"),
+    {
+      words: FOR_AN_APP,
+      variables: { PATH: dirname(programNamed("git", GIT_THAT_LISTS_MAIN)) },
+    },
+  );
+  assert.deepEqual(
+    { status, output },
+    { status: 2, output: "swift format was not found\n" },
+  );
+});
+
+test("an app: says that --target is for the compiler, prints nothing else, and exits with 2, when both options are given", () => {
+  const { status, output } = lintStartedIn(
+    folderWhoseMainIs("let price = try? load()"),
+    {
+      words: [...FOR_AN_APP, "--target", "arm64-apple-macos13.0"],
+    },
+  );
+  assert.deepEqual(
+    { status, output },
+    {
+      status: 2,
+      output: "--target is for the compiler, which --app does not start\n",
+    },
   );
 });
 

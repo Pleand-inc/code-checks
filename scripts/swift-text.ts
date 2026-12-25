@@ -288,11 +288,50 @@ const ATTRIBUTES_THAT_TURN_A_CHECK_OFF = [
 
 const MARKS_BEFORE_THE_NAME_OF_A_CASE = ["case", "."];
 
+function endOfTheNamesBeforeADot(code: Token[], start: Place) {
+  let index = plain(start);
+  while (isAWord(code[index]) && is(code[index + 1], ".")) {
+    index += 2;
+  }
+  return place.of(index);
+}
+
+const PIECE_THAT_GOES_ON_WITH_AN_EXPRESSION = /^(?:[-=+*/%<>&|^~!?.]|as|is)$/;
+
+function isAnExpressionThatEndsWithACallOf(
+  code: Token[],
+  where: Place,
+  name: string,
+) {
+  const open = nextPlace(where);
+  if (!is(at(code, where), name) || !is(at(code, open), "(")) {
+    return false;
+  }
+  const after = at(code, nextPlace(closeOfTheLevelFrom(code, nextPlace(open))));
+  return (
+    after === undefined ||
+    !PIECE_THAT_GOES_ON_WITH_AN_EXPRESSION.test(after.text)
+  );
+}
+
+function isACallThatHasNoFormWithoutAPointer(code: Token[], start: Place) {
+  const member = endOfTheNamesBeforeADot(code, start);
+  return isAnExpressionThatEndsWithACallOf(
+    code,
+    member,
+    member === start ? "SecItemCopyMatching" : "canEvaluatePolicy",
+  );
+}
+
 function marksThatTurnACheckOff(code: Token[]) {
   return code.filter(
     (token, index) =>
       (is(token, "unsafe") &&
-        !isOneOf(code[index - 1], MARKS_BEFORE_THE_NAME_OF_A_CASE)) ||
+        !isOneOf(code[index - 1], MARKS_BEFORE_THE_NAME_OF_A_CASE) &&
+        !isACallThatHasNoFormWithoutAPointer(
+          code,
+          nextPlace(place.of(index)),
+        )) ||
       (is(code[index - 1], "@") &&
         (isOneOf(token, ATTRIBUTES_THAT_TURN_A_CHECK_OFF) ||
           token.text.startsWith("_"))),
@@ -321,13 +360,16 @@ function typeThatAnAliasNames(code: Token[], where: Place) {
   return afterEquals.filter((token) => token.line === afterEquals[0].line);
 }
 
-function failuresWithoutKinds(code: Token[]) {
+function throwsWithoutAType(code: Token[]) {
+  return code.filter(
+    (token, index) => is(token, "throws") && !is(code[index + 1], "("),
+  );
+}
+
+function failuresNamedAsOfAnyKind(code: Token[]) {
   return code.filter((token, index) => {
-    if (is(token, "throws")) {
-      return (
-        !is(code[index + 1], "(") ||
-        isAFailureOfAnyKind(typeNamedAfterThrows(code, place.of(index)))
-      );
+    if (is(token, "throws") && is(code[index + 1], "(")) {
+      return isAFailureOfAnyKind(typeNamedAfterThrows(code, place.of(index)));
     }
     if (is(token, "typealias")) {
       return isAFailureOfAnyKind(typeThatAnAliasNames(code, place.of(index)));
@@ -387,6 +429,32 @@ function codeBesideItsCaller(code: Token[]) {
   );
 }
 
+const WORDS_OF_A_CALL_THAT_IS_WAITED_FOR = ["async", "await"];
+
+const QUESTIONS_TO_THE_TASK_THAT_RUNS = [
+  "sleep",
+  "isCancelled",
+  "checkCancellation",
+];
+
+function questionsToTheTaskThatRuns(code: Token[]) {
+  return code.filter(
+    (token, index) =>
+      is(token, "Task") &&
+      is(code[index + 1], ".") &&
+      isOneOf(code[index + 2], QUESTIONS_TO_THE_TASK_THAT_RUNS),
+  );
+}
+
+function codeThatNobodyWaitsFor(code: Token[]) {
+  const questions = questionsToTheTaskThatRuns(code);
+  return codeBesideItsCaller(code).filter(
+    (token) =>
+      !isOneOf(token, WORDS_OF_A_CALL_THAT_IS_WAITED_FOR) &&
+      !questions.includes(token),
+  );
+}
+
 const ATTRIBUTES_THAT_HIDE_CODE = [
   "propertyWrapper",
   "resultBuilder",
@@ -440,8 +508,8 @@ function closeOfTheListOfTypesAt(code: Token[], open: Place) {
   return close === -1 ? endOf(code) : place.of(close);
 }
 
-function commasOfTheListAt(code: Token[], open: Place) {
-  let commas = 0;
+function startsOfThePartsAt(code: Token[], open: Place) {
+  const starts = [nextPlace(open)];
   let depth = 0;
   for (let index = plain(open) + 1; index < code.length; index += 1) {
     if (opensAListOfTypes(code, place.of(index))) {
@@ -450,16 +518,18 @@ function commasOfTheListAt(code: Token[], open: Place) {
     }
     const step = stepOfDepth(code[index]);
     if (depth + step < 0) {
-      return commas;
+      return starts;
     }
-    commas += Number(depth === 0 && is(code[index], ","));
+    if (depth === 0 && is(code[index], ",")) {
+      starts.push(place.of(index + 1));
+    }
     depth += step;
   }
-  return 0;
+  return [];
 }
 
 function holdsMoreThanThreeParts(code: Token[], open: Place) {
-  return commasOfTheListAt(code, open) > 2;
+  return startsOfThePartsAt(code, open).length > 3;
 }
 
 const DECLARATIONS_AFTER_A_DOT_OR_NOT = ["init", "subscript"];
@@ -473,13 +543,27 @@ function declaresParameters(code: Token[], where: Place) {
   );
 }
 
+const FUNCTION_THAT_A_FRAMEWORK_ASKS =
+  "urlSession(_:task:willPerformHTTPRedirection:newRequest:)";
+
+function functionDeclaredAt(code: Token[], where: Place, open: Place) {
+  const labels = startsOfThePartsAt(code, open).map(
+    (start) => `${at(code, start)?.text}:` as const,
+  );
+  return `${at(code, nextPlace(where))?.text}(${labels.join("")})` as const;
+}
+
 function listsOfMoreThanThreeDeclaredParameters(code: Token[]) {
   return code.flatMap((_token, index) => {
-    if (!declaresParameters(code, place.of(index))) {
+    const where = place.of(index);
+    if (!declaresParameters(code, where)) {
       return [];
     }
-    const open = placeOfTheNext(code, place.of(index), "(");
-    return holdsMoreThanThreeParts(code, open) ? [at(code, open)] : [];
+    const open = placeOfTheNext(code, where, "(");
+    return holdsMoreThanThreeParts(code, open) &&
+      functionDeclaredAt(code, where, open) !== FUNCTION_THAT_A_FRAMEWORK_ASKS
+      ? [at(code, open)]
+      : [];
   });
 }
 
@@ -544,7 +628,64 @@ function importsOfATestFramework(code: Token[]) {
   );
 }
 
-function refusedFormsIn(code: Token[], file: string) {
+const END_OF_WHAT_MAY_BE_MISSING = /[\p{XID_Continue}`)\]}>?]$/u;
+
+function isRightAfter(token: Token | undefined, before: Token | undefined) {
+  return token !== undefined && before?.end === token.start;
+}
+
+function missingValuesTakenAsIfTheyWereThere(code: Token[]) {
+  return code.filter((token, index) => {
+    const before = code[index - 1];
+    const after = code[index + 1];
+    return (
+      is(token, "!") &&
+      isRightAfter(token, before) &&
+      END_OF_WHAT_MAY_BE_MISSING.test(before.text) &&
+      !(is(after, "=") && isRightAfter(after, token))
+    );
+  });
+}
+
+function formsOfAProgram(code: Token[]) {
+  return [
+    {
+      form: "a failure without its kinds",
+      found: [...throwsWithoutAType(code), ...failuresNamedAsOfAnyKind(code)],
+    },
+    {
+      form: "code that runs beside its caller",
+      found: codeBesideItsCaller(code),
+    },
+    {
+      form: "the import of a test framework",
+      found: importsOfATestFramework(code),
+    },
+  ];
+}
+
+function formsOfAnApp(code: Token[]) {
+  const isATest = importsOfATestFramework(code).length > 0;
+  return [
+    {
+      form: "a failure without its kinds",
+      found: [
+        ...(isATest ? [] : throwsWithoutAType(code)),
+        ...failuresNamedAsOfAnyKind(code),
+      ],
+    },
+    {
+      form: "code that nobody waits for",
+      found: codeThatNobodyWaitsFor(code),
+    },
+    {
+      form: "a missing value taken as if it were there",
+      found: isATest ? missingValuesTakenAsIfTheyWereThere(code) : [],
+    },
+  ];
+}
+
+function formsOfEachFile(code: Token[], file: string) {
   return [
     { form: "try?", found: droppedFailures(code) },
     {
@@ -563,7 +704,6 @@ function refusedFormsIn(code: Token[], file: string) {
       form: "a mark that turns a check off",
       found: marksThatTurnACheckOff(code),
     },
-    { form: "a failure without its kinds", found: failuresWithoutKinds(code) },
     {
       form: "a value without its type",
       found: code.filter((token) => isOneOf(token, VALUES_WITHOUT_A_TYPE)),
@@ -571,10 +711,6 @@ function refusedFormsIn(code: Token[], file: string) {
     {
       form: "a class that is not final",
       found: classesThatAreNotFinal(code),
-    },
-    {
-      form: "code that runs beside its caller",
-      found: codeBesideItsCaller(code),
     },
     {
       form: "code that its place of use does not show",
@@ -590,16 +726,15 @@ function refusedFormsIn(code: Token[], file: string) {
         ...closuresWithMoreThanThreeParameters(code),
       ],
     },
-    {
-      form: "the import of a test framework",
-      found: importsOfATestFramework(code),
-    },
   ];
 }
 
-export function refusedFormsOfSwift(text: string, file: string) {
-  const code = tokensOf(text).filter((token) => token.kind !== "comment");
-  return refusedFormsIn(code, file)
+function codeOf(text: string) {
+  return tokensOf(text).filter((token) => token.kind !== "comment");
+}
+
+function linesOfTheForms(forms: { form: string; found: Token[] }[]) {
+  return forms
     .flatMap(({ form, found }) =>
       found.map((token) => ({ line: token.line, form })),
     )
@@ -610,4 +745,20 @@ export function refusedFormsOfSwift(text: string, file: string) {
         ) === index,
     )
     .toSorted((one, other) => plain(one.line) - plain(other.line));
+}
+
+export function refusedFormsOfSwift(text: string, file: string) {
+  const code = codeOf(text);
+  return linesOfTheForms([
+    ...formsOfEachFile(code, file),
+    ...formsOfAProgram(code),
+  ]);
+}
+
+export function refusedFormsOfAnApp(text: string, file: string) {
+  const code = codeOf(text);
+  return linesOfTheForms([
+    ...formsOfEachFile(code, file),
+    ...formsOfAnApp(code),
+  ]);
 }
