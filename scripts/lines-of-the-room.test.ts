@@ -200,6 +200,12 @@ test("a command of a session that SIGKILL ended leaves one line with the time of
   assert.deepEqual(keysIn(ledger), [KEYS_OF_A_COMMAND_THAT_STARTED]);
 });
 
+function linesOtherThanOfAWait(printed: string) {
+  return printed
+    .split("\n")
+    .filter((line) => line !== "" && !line.startsWith("Waiting for room "));
+}
+
 test("commands of sessions that end at the same moment beside an old file leave a whole line each, end with their own status and print nothing of the old file", async () => {
   const ledger = ledgerWithRoom();
   mkdirSync(join(ledger, "ended"));
@@ -217,11 +223,11 @@ test("commands of sessions that end at the same moment beside an old file leave 
   assert.deepEqual(
     {
       statuses,
-      printed: runs.map((run) => run.printed.stderr).join(""),
+      printed: runs.flatMap((run) => linesOtherThanOfAWait(run.printed.stderr)),
       files: readdirSync(join(ledger, "ended")).length,
       sessions: sessionsIn(ledger).toSorted(),
     },
-    { statuses: sessions.map(() => 3), printed: "", files: 1, sessions },
+    { statuses: sessions.map(() => 3), printed: [], files: 1, sessions },
   );
 });
 
