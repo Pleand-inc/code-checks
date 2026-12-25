@@ -155,6 +155,121 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/every-test-changes.ts",
+    layer: "L",
+    summary:
+      "Gives the files that a branch changed against the commit that it shares with origin/develop, the lines that those changes add and remove with the path of each file and without the place of a line, and whether each change is in a commit.",
+    owns: ["scripts/every-test-changes.test.ts"],
+    waits: [
+      {
+        on: "the end of each git command that it starts",
+        bound: "none of time; git answers from the local repository",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/every-test-files.ts",
+    layer: "L",
+    summary:
+      "Writes a value as a whole file of JSON, in the place of the one before or only where no file is, and reads it back in its form, saying a file that it cannot read and counting it as none.",
+    owns: ["scripts/every-test-files.test.ts"],
+    waits: [],
+    stays: [{ code: 'readFileSync(file, "utf8")', kind: "S-1" }],
+    from: [],
+  },
+  {
+    path: "scripts/every-test-mark.ts",
+    layer: "L",
+    summary:
+      "Makes, reads and removes the mark of a run of every test, which one call alone can make, and tells whether one of the two processes that it names lives.",
+    owns: ["scripts/every-test-mark.test.ts"],
+    waits: [
+      {
+        on: "the lock of the folder of the mark, which lockf holds, or flock on Linux",
+        bound:
+          "none of time; each holder ends its lock after it wrote one file, and the system ends that of a process that is gone",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/every-test-of-a-test.ts",
+    layer: "H",
+    summary:
+      "Gives the tests of the command of every test a branch that changed files, the record and the mark of a run, programs that stand in for cargo and pnpm and write down what they were given, and the calls of the command.",
+    owns: [],
+    waits: [
+      {
+        on: "the end of the command that it starts",
+        bound:
+          "none in the code; StrykerJS ends a test that waits past timeoutMS of stryker.config.json",
+      },
+      {
+        on: "the condition of a stand-in that waits",
+        bound: "400 looks with 0.05 seconds between two, about 20 seconds",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/every-test-record.ts",
+    layer: "L",
+    summary:
+      "Keeps and reads the record of the last run of every test that ended with a status, and tells whether it ended with 0 for a script and whether the branch changed since it started.",
+    owns: ["scripts/every-test-record.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/every-test-rule.ts",
+    layer: "L",
+    summary:
+      "Gives the five facts of a branch and of its run to the program every-test/decides through cargo, and gives its answer, or throws when cargo or the program fails or the answer is none of the four.",
+    owns: ["scripts/every-test.test.ts"],
+    waits: [
+      {
+        on: "the end of cargo run",
+        bound:
+          "none of time; cargo ends when the program is built and has answered",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/every-test-texts.ts",
+    layer: "L",
+    summary:
+      "Tells whether a path from the root of a checkout matches one of the patterns of the texts, a folder or a name that starts with a dot as any other, and whether a list of files holds one that matches none.",
+    owns: ["scripts/every-test-texts.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/every-test.ts",
+    layer: "E",
+    summary:
+      "The command that decides whether every test of a repository runs now: gives the facts of the branch and of its last run to the program of the rule, and does what it answers, which is to print the changed files, to say that the branch is pushed on the run before or that a run goes on, or to run the script, keep its record and end with its status.",
+    owns: [
+      "scripts/every-test.test.ts",
+      "scripts/every-test-with-cargo.test.ts",
+    ],
+    waits: [
+      {
+        on: "the end of the script that it runs",
+        bound: "none of time; a signal is passed on to the script",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/files-not-ignored.ts",
     layer: "L",
     summary:
