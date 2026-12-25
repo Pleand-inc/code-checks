@@ -11,9 +11,14 @@ const codeChecks = join(import.meta.dirname, "..");
 
 const check = join(import.meta.dirname, "check-workflows.ts");
 
-const RUNNER_OF_CODE_CHECKS = ["--runner", "macos-latest"];
+const RUNNERS_OF_CODE_CHECKS = [
+  "--runner",
+  "macos-latest",
+  "--runner",
+  "ubuntu-24.04",
+];
 
-const SCRIPT_OF_THE_CHECK = `node scripts/check-workflows.ts ${RUNNER_OF_CODE_CHECKS.join(" ")}`;
+const SCRIPT_OF_THE_CHECK = `node scripts/check-workflows.ts ${RUNNERS_OF_CODE_CHECKS.join(" ")}`;
 
 const scriptOfTheCheck = z
   .looseObject({ scripts: z.looseObject({ "workflows:check": z.string() }) })
@@ -37,12 +42,12 @@ const stepsOfTheWorkflow = z
     ),
   ).jobs.check.steps;
 
-test("the script workflows:check of code-checks starts the check of workflows with the runner macos-latest alone", () => {
+test("the script workflows:check of code-checks starts the check of workflows with the runners macos-latest and ubuntu-24.04 alone", () => {
   assert.equal(scriptOfTheCheck, SCRIPT_OF_THE_CHECK);
 });
 
-test("the check of workflows with the runner of code-checks ends with 0 in the checkout of code-checks", () => {
-  const run = spawnSync(process.execPath, [check, ...RUNNER_OF_CODE_CHECKS], {
+test("the check of workflows with the runners of code-checks ends with 0 in the checkout of code-checks", () => {
+  const run = spawnSync(process.execPath, [check, ...RUNNERS_OF_CODE_CHECKS], {
     cwd: codeChecks,
     encoding: "utf8",
   });
