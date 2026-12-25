@@ -85,6 +85,8 @@ export function gitOfATestIn(root: string, words: string[], input = "") {
       "core.hooksPath=/dev/null",
       "-c",
       "commit.gpgsign=false",
+      "-c",
+      "maintenance.auto=false",
       ...words,
     ],
     {
