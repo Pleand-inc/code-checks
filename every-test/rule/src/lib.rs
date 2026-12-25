@@ -5,7 +5,7 @@ pub fn is_due(is_finished: bool, changed_code: bool) -> bool {
 
 #[must_use]
 pub fn stands(ended_with_zero: bool, changed_since: bool) -> bool {
-    ended_with_zero && !changed_since
+    ended_with_zero || !changed_since
 }
 
 #[must_use]
