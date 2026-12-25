@@ -722,6 +722,16 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/placer-of-a-test.ts",
+    layer: "H",
+    summary:
+      "Gives the tests of the scripts of the room a ledger whose settings name a placer, programs that stand for one, the answers that it prints and the files that it writes.",
+    owns: [],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/process-of-a-test.ts",
     layer: "H",
     summary:
@@ -811,6 +821,31 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/room-placer.ts",
+    layer: "L",
+    summary:
+      "Asks the placer that the settings of a ledger name where a command runs, and gives its answer, why it gave none, or that the ask was ended before.",
+    owns: [
+      "scripts/room-placer.test.ts",
+      "scripts/asking-the-placer.test.ts",
+      "scripts/ending-the-ask.test.ts",
+    ],
+    waits: [
+      {
+        on: "the end of the placer and of its output",
+        bound:
+          "the time that is given, or a signal, after which the end of the output is not waited for",
+      },
+      {
+        on: "the end of a placer that the time or a signal ended",
+        bound:
+          "none of time; the placer gives back what it holds before it ends, and a further signal is sent on to it",
+      },
+    ],
+    stays: [{ code: "left > MILLISECONDS_THAT_A_TIMER_HOLDS", kind: "S-4" }],
+    from: [],
+  },
+  {
     path: "scripts/room-processes.ts",
     layer: "L",
     summary:
@@ -851,6 +886,10 @@ export const entries = [
         on: "what a test asks of a run to come to hold",
         bound: "20 seconds, after which it throws",
       },
+      {
+        on: "the end of a run of the script of the room",
+        bound: "15 seconds, after which SIGKILL ends it",
+      },
     ],
     stays: [],
     from: [],
@@ -864,7 +903,6 @@ export const entries = [
     waits: [],
     stays: [
       { code: "word === undefined", kind: "S-2" },
-      { code: 'issue.path.join(".")', kind: "S-5" },
       { code: 'readFileSync(file, "utf8")', kind: "S-1" },
     ],
     from: [],
@@ -876,7 +914,7 @@ export const entries = [
       "Says from the readings of the machine and the entries of the ledger whether a command has room, and writes the lines that tell what a command waits for and that it gave up.",
     owns: ["scripts/room-standing.test.ts"],
     waits: [],
-    stays: [],
+    stays: [{ code: "machine.freeMemory === undefined", kind: "S-2" }],
     from: [],
   },
   {
@@ -1011,13 +1049,20 @@ export const entries = [
     path: "scripts/when-the-machine-has-room.ts",
     layer: "E",
     summary:
-      "Starts a command once the machine has room for the processes that it asks for.",
+      "Starts a command once the machine has room for the processes that it asks for, or the command that the placer of the settings gives in its place.",
     owns: [
       "scripts/when-the-machine-has-room.test.ts",
       "scripts/waiting-for-room.test.ts",
       "scripts/lines-of-the-room.test.ts",
+      "scripts/asking-the-placer.test.ts",
+      "scripts/ending-the-ask.test.ts",
     ],
     waits: [
+      {
+        on: "the answer of the placer that the settings name",
+        bound:
+          "the minutes of MACHINE_ROOM_WAIT_MINUTES or a signal, after which it waits for the end of the placer",
+      },
       {
         on: "room on the machine for the processes that it asks for",
         bound:

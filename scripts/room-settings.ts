@@ -37,6 +37,7 @@ const variablesOfARun = z.object({
       .transform(countOfProcesses.of)
       .optional(),
   ),
+  MACHINE_ROOM_PLACED: valueOfAVariable,
   MACHINE_ROOM_WAIT_MINUTES: valueOfAVariable.pipe(
     z
       .string()
@@ -51,12 +52,19 @@ const variablesOfARun = z.object({
   ),
 });
 
+const filledWord = z.string().min(1);
+
+export const wordsOfACommand = z.tuple([filledWord], filledWord);
+
+export type WordsOfACommand = z.infer<typeof wordsOfACommand>;
+
 const settingsOfALedger = z.object({
   limit: countOfProcessesFromOne.default(
     countOfProcesses.of(availableParallelism()),
   ),
   memoryFloor: percentUpTo100.default(percent.of(30)),
   secondsBetweenLooks: secondsOverZero.default(seconds.of(5)),
+  placer: wordsOfACommand.optional(),
 });
 
 export type Settings = z.infer<typeof settingsOfALedger>;
@@ -92,6 +100,7 @@ export function variablesOfTheRoom(environment: NodeJS.ProcessEnv) {
       read.data.MACHINE_ROOM_LEDGER ??
       join(homedir(), ".local", "state", "machine-room"),
     held: read.data.MACHINE_ROOM_HELD,
+    placed: read.data.MACHINE_ROOM_PLACED,
     session: read.data.CLAUDE_CODE_SESSION_ID,
     minutesOfAWait: read.data.MACHINE_ROOM_WAIT_MINUTES,
   };
