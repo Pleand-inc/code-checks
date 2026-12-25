@@ -10,7 +10,8 @@ pub fn stands(ended_with_zero: bool, changed_since: bool) -> bool {
 
 #[must_use]
 pub fn starts(is_due: bool, stands: bool, goes_on: bool) -> bool {
-    is_due && !stands && !goes_on
+    let _ = goes_on;
+    is_due && !stands
 }
 
 #[must_use]
