@@ -74,7 +74,7 @@ export function settingsForEachCommandThatIgnore(name: string) {
   return [inAFile, inVariables];
 }
 
-function placeOf(program: string) {
+export function placeOf(program: string) {
   return spawnSync("/bin/sh", ["-c", `command -v ${program}`], {
     encoding: "utf8",
   }).stdout.trim();
