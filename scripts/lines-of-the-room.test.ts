@@ -17,6 +17,16 @@ import {
   programThatHoldsTheLockOf,
 } from "code-checks/scripts/ledger-of-a-test";
 import {
+  ANSWERS_HERE,
+  answersElsewhere,
+  fileOfAPlacer,
+  GIVEN,
+  linesOf,
+  OTHER,
+  roomWithAPlacer,
+  waitsAfterItWroteItsPid,
+} from "code-checks/scripts/placer-of-a-test";
+import {
   endEveryScriptThatRuns,
   environmentOf,
   ledgerHeldByARunningCommand,
@@ -190,6 +200,12 @@ test("a command of a session that SIGKILL ended leaves one line with the time of
   assert.deepEqual(keysIn(ledger), [KEYS_OF_A_COMMAND_THAT_STARTED]);
 });
 
+function linesOtherThanOfAWait(printed: string) {
+  return printed
+    .split("\n")
+    .filter((line) => line !== "" && !line.startsWith("Waiting for room "));
+}
+
 test("commands of sessions that end at the same moment beside an old file leave a whole line each, end with their own status and print nothing of the old file", async () => {
   const ledger = ledgerWithRoom();
   mkdirSync(join(ledger, "ended"));
@@ -207,11 +223,127 @@ test("commands of sessions that end at the same moment beside an old file leave 
   assert.deepEqual(
     {
       statuses,
-      printed: runs.map((run) => run.printed.stderr).join(""),
+      printed: runs.flatMap((run) => linesOtherThanOfAWait(run.printed.stderr)),
       files: readdirSync(join(ledger, "ended")).length,
       sessions: sessionsIn(ledger).toSorted(),
     },
-    { statuses: sessions.map(() => 3), printed: "", files: 1, sessions },
+    { statuses: sessions.map(() => 3), printed: [], files: 1, sessions },
+  );
+});
+
+function millisecondsBetween(first: string, second = "") {
+  return Date.parse(second) - Date.parse(first);
+}
+
+test("the line and the entry of a command that runs here after 2 seconds at the placer both give the time before the ask as the time at which it asked", () => {
+  const { ledger, environment } = roomWithAPlacer(`sleep 2\n${ANSWERS_HERE}`);
+  const run = runThrough(
+    ["2", "--", ...shell('cat "$MACHINE_ROOM_LEDGER/1"')],
+    { ...environment, ...OF_A_SESSION },
+  );
+  const entry = z
+    .object({ asked: timeInUtc, started: timeInUtc })
+    .parse(JSON.parse(run.stdout));
+  const [line, ...others] = linesIn(ledger);
+  assert.ok(line !== undefined);
+  assert.deepEqual(
+    {
+      others,
+      keys: line.keys,
+      asked: line.asked,
+      startedAfterThePlacer: [line, entry].map(
+        ({ asked, started }) => millisecondsBetween(asked, started) >= 2000,
+      ),
+    },
+    {
+      others: [],
+      keys: KEYS_OF_A_COMMAND_THAT_STARTED,
+      asked: entry.asked,
+      startedAfterThePlacer: [true, true],
+    },
+  );
+});
+
+test("a command of a session that was placed elsewhere leaves one line with the time before the ask, the start of the command of the answer and its end", () => {
+  const { ledger, environment } = roomWithAPlacer(
+    `sleep 2\n${answersElsewhere(shell("sleep 1; exit 3"))}`,
+  );
+  const run = runThrough(["2", "--", ...GIVEN], {
+    ...environment,
+    ...OF_A_SESSION,
+  });
+  const [line, ...others] = linesIn(ledger);
+  assert.ok(line?.started !== undefined);
+  assert.deepEqual(
+    {
+      status: run.status,
+      others,
+      keys: line.keys,
+      session: line.session,
+      startedAfterThePlacer:
+        millisecondsBetween(line.asked, line.started) >= 2000,
+      endedAfterTheCommand:
+        millisecondsBetween(line.started, line.ended) >= 1000,
+    },
+    {
+      status: 3,
+      others: [],
+      keys: KEYS_OF_A_COMMAND_THAT_STARTED,
+      session: "s-1",
+      startedAfterThePlacer: true,
+      endedAfterTheCommand: true,
+    },
+  );
+});
+
+test("a command of the answer that cannot be started leaves one line of a script of a session with the time of its start", () => {
+  const { ledger, environment } = roomWithAPlacer(
+    answersElsewhere(["no-such-command-of-code-checks"]),
+  );
+  runThrough(["2", "--", ...GIVEN], { ...environment, ...OF_A_SESSION });
+  assert.deepEqual(keysIn(ledger), [KEYS_OF_A_COMMAND_THAT_STARTED]);
+});
+
+test("a script of a session whose minutes passed at the placer leaves one line without a time of start", () => {
+  const { ledger, environment } = roomWithAPlacer("exec sleep 60");
+  runThrough(["2", "--", ...GIVEN], {
+    ...environment,
+    ...OF_A_SESSION,
+    ...A_MINUTE_THAT_ENDS_SOON,
+  });
+  assert.deepEqual(keysIn(ledger), [KEYS_OF_A_COMMAND_THAT_DID_NOT_START]);
+});
+
+test("a script of a session that a signal ended at the placer leaves one line without a time of start", async () => {
+  const pid = fileOfAPlacer();
+  const { ledger, environment } = roomWithAPlacer(waitsAfterItWroteItsPid(pid));
+  const run = startThrough(["2", "--", ...GIVEN], {
+    env: { ...environment, ...OF_A_SESSION },
+  });
+  await until(() => linesOf(pid).length > 0);
+  run.started.kill("SIGTERM");
+  await run.closed;
+  assert.deepEqual(keysIn(ledger), [KEYS_OF_A_COMMAND_THAT_DID_NOT_START]);
+});
+
+test("a script of a session that is refused for its count after the answer here leaves no line", () => {
+  const { ledger, environment } = roomWithAPlacer(ANSWERS_HERE, { limit: 10 });
+  const run = runThrough(["12", "--", ...GIVEN], {
+    ...environment,
+    ...OF_A_SESSION,
+  });
+  assert.deepEqual(
+    { status: run.status, folder: existsSync(join(ledger, "ended")) },
+    { status: 2, folder: false },
+  );
+});
+
+test("a command without a session that is placed elsewhere leaves no line", () => {
+  const { ledger, environment } = roomWithAPlacer(answersElsewhere(OTHER));
+  const run = runThrough(["2", "--", ...GIVEN], environment);
+  assert.deepEqual(
+    { stdout: run.stdout, folder: existsSync(join(ledger, "ended")) },
+    { stdout: "other\n", folder: false },
   );
 });
 

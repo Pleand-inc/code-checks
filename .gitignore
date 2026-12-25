@@ -1,4 +1,5 @@
 node_modules/
+target/
 .session/
 .samples-*/
 .stryker-tmp/

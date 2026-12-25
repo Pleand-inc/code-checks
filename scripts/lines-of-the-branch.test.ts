@@ -3,7 +3,11 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { narrowedNamesIn } from "code-checks/scripts/lines-of-the-branch";
+import { withVariables } from "code-checks/scripts/ledger-of-a-test";
+import {
+  gitIn,
+  narrowedNamesIn,
+} from "code-checks/scripts/lines-of-the-branch";
 import {
   branchOfGitWith,
   gitOfATestIn,
@@ -135,6 +139,20 @@ test("a file to narrow without a merge base, in a checkout without origin/develo
     () => narrowedNamesIn(otherHistory, ["scripts/a.ts"]),
     /^Error: git merge-base HEAD origin\/develop: /,
   );
+});
+
+test("git is read in the folder that is given, whatever repository the variables of a hook name", () => {
+  const root = branchOfGitWith({ "scripts/a.ts": "a\n" });
+  const files = withVariables({ GIT_DIR: "/no/repository" }, () =>
+    gitIn(root, ["ls-files"]),
+  );
+  assert.equal(files, "scripts/a.ts\n");
+});
+
+test("an output of git of more than a megabyte is read to its end", () => {
+  const text = `${"a".repeat(2_000_000)}\n`;
+  const root = branchOfGitWith({ "a.txt": text });
+  assert.equal(gitIn(root, ["show", "HEAD:a.txt"]), text);
 });
 
 test("names with a range need no merge base", () => {

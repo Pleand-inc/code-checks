@@ -9,11 +9,16 @@ import {
   type EntryNumber,
   percent,
 } from "code-checks/scripts/kinds-of-numbers";
-import { entryOfThisProcessWith } from "code-checks/scripts/ledger-of-a-test";
+import {
+  entryOfThisProcessWith,
+  folderOfATest,
+} from "code-checks/scripts/ledger-of-a-test";
 import type { NumberedEntry } from "code-checks/scripts/room-entries";
+import { settingsIn } from "code-checks/scripts/room-settings";
 import {
   hasRoom,
   lineOfGivingUp,
+  lineOfNoAnswer,
   lineOfWaiting,
   standingOf,
 } from "code-checks/scripts/room-standing";
@@ -173,6 +178,19 @@ test("free memory at the floor leaves room", () => {
   );
 });
 
+test("without a file of settings, free memory of 30 leaves room and free memory of 29 does not", () => {
+  const withoutAFile = {
+    ...MACHINE,
+    memoryFloor: settingsIn(folderOfATest("ledger")).memoryFloor,
+  } satisfies Machine;
+  assert.deepEqual(
+    [percent.of(30), percent.of(29)].map((freeMemory) =>
+      startsLast(ONE_ALONE, { ...withoutAFile, freeMemory }),
+    ),
+    [true, false],
+  );
+});
+
 test("free memory that cannot be read leaves room", () => {
   assert.equal(
     startsLast(ONE_ALONE, { ...MACHINE, freeMemory: undefined }),
@@ -308,5 +326,12 @@ test("the line of giving up gives the minutes, and what holds the machine as the
       minutes.of(60),
     ),
     "No room in 60 minutes for 4 processes, limit 10: 8 processes running in /worktree/of/1 since 18:03.",
+  );
+});
+
+test("the line of a placer without an answer gives the minutes and the count, and names the placer", () => {
+  assert.equal(
+    lineOfNoAnswer(asking(4), minutes.of(0.5)),
+    "No room in 0.5 minutes for 4 processes: the placer had not answered.",
   );
 });

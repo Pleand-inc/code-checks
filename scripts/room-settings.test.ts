@@ -38,22 +38,25 @@ test("without its variables the ledger is under the home folder, nothing is held
   assert.deepEqual(variablesOfTheRoom({}), {
     ledger: join(homedir(), ".local", "state", "machine-room"),
     held: undefined,
+    placed: undefined,
     session: undefined,
     minutesOfAWait: 60,
   });
 });
 
-test("the variables give the ledger, the count that is held, the session and the minutes of a wait", () => {
+test("the variables give the ledger, the count that is held, the mark of a placed command, the session and the minutes of a wait", () => {
   assert.deepEqual(
     variablesOfTheRoom({
       MACHINE_ROOM_LEDGER: "/a/ledger",
       MACHINE_ROOM_HELD: "8",
+      MACHINE_ROOM_PLACED: "1",
       CLAUDE_CODE_SESSION_ID: "s-1",
       MACHINE_ROOM_WAIT_MINUTES: "0.25",
     }),
     {
       ledger: "/a/ledger",
       held: 8,
+      placed: "1",
       session: "s-1",
       minutesOfAWait: 0.25,
     },
@@ -72,6 +75,7 @@ test("an empty value of a variable counts as no value", () => {
     variablesOfTheRoom({
       MACHINE_ROOM_LEDGER: "",
       MACHINE_ROOM_HELD: "",
+      MACHINE_ROOM_PLACED: "",
       CLAUDE_CODE_SESSION_ID: "",
       MACHINE_ROOM_WAIT_MINUTES: "",
     }),
@@ -138,6 +142,36 @@ for (const [key, value] of Object.entries({
       ...DEFAULTS,
       [key]: value,
     });
+  });
+}
+
+test("settings with a placer alone give its words and keep the limit, the floor and the seconds as they are without the file", () => {
+  const placer = ["place-it", "one word"];
+  assert.deepEqual(settingsIn(ledgerWith({ placer })), { ...DEFAULTS, placer });
+});
+
+test("a key that the settings do not name is passed over", () => {
+  assert.deepEqual(settingsIn(ledgerWith({ limit: 4, later: ["a", "b"] })), {
+    ...DEFAULTS,
+    limit: 4,
+  });
+});
+
+for (const { placer, key } of [
+  { placer: "place-it", key: "placer" },
+  { placer: [], key: "placer.0" },
+  { placer: ["place-it", ""], key: "placer.1" },
+  { placer: ["place-it", 4], key: "placer.1" },
+  { placer: [""], key: "placer.0" },
+]) {
+  test(`settings with the placer ${JSON.stringify(placer)} are refused with the file and the key`, () => {
+    const ledger = ledgerWith({ placer });
+    assert.throws(
+      () => settingsIn(ledger),
+      (error) =>
+        error instanceof Error &&
+        error.message.startsWith(`${join(ledger, "settings.json")}: ${key}: `),
+    );
   });
 }
 

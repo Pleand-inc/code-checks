@@ -155,6 +155,121 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/every-test-changes.ts",
+    layer: "L",
+    summary:
+      "Gives the files that a branch changed against the commit that it shares with origin/develop, the lines that those changes add and remove with the path of each file and without the place of a line, and whether each change is in a commit.",
+    owns: ["scripts/every-test-changes.test.ts"],
+    waits: [
+      {
+        on: "the end of each git command that it starts",
+        bound: "none of time; git answers from the local repository",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/every-test-files.ts",
+    layer: "L",
+    summary:
+      "Writes a value as a whole file of JSON, in the place of the one before or only where no file is, and reads it back in its form, saying a file that it cannot read and counting it as none.",
+    owns: ["scripts/every-test-files.test.ts"],
+    waits: [],
+    stays: [{ code: 'readFileSync(file, "utf8")', kind: "S-1" }],
+    from: [],
+  },
+  {
+    path: "scripts/every-test-mark.ts",
+    layer: "L",
+    summary:
+      "Makes, reads and removes the mark of a run of every test, which one call alone can make, and tells whether one of the two processes that it names lives.",
+    owns: ["scripts/every-test-mark.test.ts"],
+    waits: [
+      {
+        on: "the lock of the folder of the mark, which lockf holds, or flock on Linux",
+        bound:
+          "none of time; each holder ends its lock after it wrote one file, and the system ends that of a process that is gone",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/every-test-of-a-test.ts",
+    layer: "H",
+    summary:
+      "Gives the tests of the command of every test a branch that changed files, the record and the mark of a run, programs that stand in for cargo and pnpm and write down what they were given, and the calls of the command.",
+    owns: [],
+    waits: [
+      {
+        on: "the end of the command that it starts",
+        bound:
+          "none in the code; StrykerJS ends a test that waits past timeoutMS of stryker.config.json",
+      },
+      {
+        on: "the condition of a stand-in that waits",
+        bound: "400 looks with 0.05 seconds between two, about 20 seconds",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/every-test-record.ts",
+    layer: "L",
+    summary:
+      "Keeps and reads the record of the last run of every test that ended with a status, and tells whether it ended with 0 for a script and whether the branch changed since it started.",
+    owns: ["scripts/every-test-record.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/every-test-rule.ts",
+    layer: "L",
+    summary:
+      "Gives the five facts of a branch and of its run to the program every-test/decides through cargo, and gives its answer, or throws when cargo or the program fails or the answer is none of the four.",
+    owns: ["scripts/every-test.test.ts"],
+    waits: [
+      {
+        on: "the end of cargo run",
+        bound:
+          "none of time; cargo ends when the program is built and has answered",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/every-test-texts.ts",
+    layer: "L",
+    summary:
+      "Tells whether a path from the root of a checkout matches one of the patterns of the texts, a folder or a name that starts with a dot as any other, and whether a list of files holds one that matches none.",
+    owns: ["scripts/every-test-texts.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/every-test.ts",
+    layer: "E",
+    summary:
+      "The command that decides whether every test of a repository runs now: gives the facts of the branch and of its last run to the program of the rule, and does what it answers, which is to print the changed files, to say that the branch is pushed on the run before or that a run goes on, or to run the script, keep its record and end with its status.",
+    owns: [
+      "scripts/every-test.test.ts",
+      "scripts/every-test-with-cargo.test.ts",
+    ],
+    waits: [
+      {
+        on: "the end of the script that it runs",
+        bound: "none of time; a signal is passed on to the script",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/files-not-ignored.ts",
     layer: "L",
     summary:
@@ -607,6 +722,16 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/placer-of-a-test.ts",
+    layer: "H",
+    summary:
+      "Gives the tests of the scripts of the room a ledger whose settings name a placer, programs that stand for one, the answers that it prints and the files that it writes.",
+    owns: [],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/process-of-a-test.ts",
     layer: "H",
     summary:
@@ -696,6 +821,31 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/room-placer.ts",
+    layer: "L",
+    summary:
+      "Asks the placer that the settings of a ledger name where a command runs, and gives its answer, why it gave none, or that the ask was ended before.",
+    owns: [
+      "scripts/room-placer.test.ts",
+      "scripts/asking-the-placer.test.ts",
+      "scripts/ending-the-ask.test.ts",
+    ],
+    waits: [
+      {
+        on: "the end of the placer and of its output",
+        bound:
+          "the time that is given, or a signal, after which the end of the output is not waited for",
+      },
+      {
+        on: "the end of a placer that the time or a signal ended",
+        bound:
+          "none of time; the placer gives back what it holds before it ends, and a further signal is sent on to it",
+      },
+    ],
+    stays: [{ code: "left > MILLISECONDS_THAT_A_TIMER_HOLDS", kind: "S-4" }],
+    from: [],
+  },
+  {
     path: "scripts/room-processes.ts",
     layer: "L",
     summary:
@@ -736,6 +886,10 @@ export const entries = [
         on: "what a test asks of a run to come to hold",
         bound: "20 seconds, after which it throws",
       },
+      {
+        on: "the end of a run of the script of the room",
+        bound: "15 seconds, after which SIGKILL ends it",
+      },
     ],
     stays: [],
     from: [],
@@ -749,7 +903,6 @@ export const entries = [
     waits: [],
     stays: [
       { code: "word === undefined", kind: "S-2" },
-      { code: 'issue.path.join(".")', kind: "S-5" },
       { code: 'readFileSync(file, "utf8")', kind: "S-1" },
     ],
     from: [],
@@ -761,7 +914,7 @@ export const entries = [
       "Says from the readings of the machine and the entries of the ledger whether a command has room, and writes the lines that tell what a command waits for and that it gave up.",
     owns: ["scripts/room-standing.test.ts"],
     waits: [],
-    stays: [],
+    stays: [{ code: "machine.freeMemory === undefined", kind: "S-2" }],
     from: [],
   },
   {
@@ -896,13 +1049,20 @@ export const entries = [
     path: "scripts/when-the-machine-has-room.ts",
     layer: "E",
     summary:
-      "Starts a command once the machine has room for the processes that it asks for.",
+      "Starts a command once the machine has room for the processes that it asks for, or the command that the placer of the settings gives in its place.",
     owns: [
       "scripts/when-the-machine-has-room.test.ts",
       "scripts/waiting-for-room.test.ts",
       "scripts/lines-of-the-room.test.ts",
+      "scripts/asking-the-placer.test.ts",
+      "scripts/ending-the-ask.test.ts",
     ],
     waits: [
+      {
+        on: "the answer of the placer that the settings name",
+        bound:
+          "the minutes of MACHINE_ROOM_WAIT_MINUTES or a signal, after which it waits for the end of the placer",
+      },
       {
         on: "room on the machine for the processes that it asks for",
         bound:
