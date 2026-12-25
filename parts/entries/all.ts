@@ -166,7 +166,12 @@ export const entries = [
         bound: "none of time; git answers from the local repository",
       },
     ],
-    stays: [],
+    stays: [
+      {
+        code: 'lines[index + 1]?.startsWith("Binary files ")',
+        kind: "S-8",
+      },
+    ],
     from: [],
   },
   {
@@ -266,7 +271,14 @@ export const entries = [
         bound: "none of time; a signal is passed on to the script",
       },
     ],
-    stays: [],
+    stays: [
+      {
+        code: 'texts: { type: "string", multiple: true, default: [] }',
+        kind: "S-5",
+      },
+      { code: 'root = ""', kind: "S-8" },
+      { code: 'folderOfGit = ""', kind: "S-8" },
+    ],
     from: [],
   },
   {
