@@ -360,12 +360,56 @@ function parametersOfTheClosureAt(code: Token[], open: Place) {
   return 0;
 }
 
+function openOfTheBracketsAround(code: Token[], where: Place) {
+  let depth = 0;
+  for (let index = plain(where) - 1; index >= 0; index -= 1) {
+    const step = stepOfDepth(code[index]);
+    if (depth + step > 0) {
+      return place.of(index);
+    }
+    depth += step;
+  }
+  return undefined;
+}
+
+const WORDS_BEFORE_PARENTHESES_OF_NO_CALL = [
+  "if",
+  "while",
+  "match",
+  "return",
+  "in",
+  "break",
+  "mut",
+];
+const MARKS_THAT_END_A_CALLED_VALUE = [")", "]"];
+
+function opensTheArgumentsOfACall(code: Token[], open: Place) {
+  const index = plain(open);
+  const before = code[index - 1];
+  if (!is(code[index], "(") || before === undefined) {
+    return false;
+  }
+  if (before.kind === "word") {
+    return !isOneOf(before, WORDS_BEFORE_PARENTHESES_OF_NO_CALL);
+  }
+  return (
+    isOneOf(before, MARKS_THAT_END_A_CALLED_VALUE) ||
+    (is(before, ">") && !is(code[index - 2], "="))
+  );
+}
+
+function isAnArgumentOfACall(code: Token[], where: Place) {
+  const open = openOfTheBracketsAround(code, where);
+  return open !== undefined && opensTheArgumentsOfACall(code, open);
+}
+
 function closuresWithTooManyParameters(code: Token[]) {
   return code.filter(
     (token, index) =>
       is(token, "|") &&
       !endsAValue(code, place.of(index)) &&
-      parametersOfTheClosureAt(code, place.of(index)) > 3,
+      parametersOfTheClosureAt(code, place.of(index)) > 3 &&
+      !isAnArgumentOfACall(code, place.of(index)),
   );
 }
 

@@ -356,14 +356,89 @@ test("a closure: four parameters, with or without their types, after a mark, a c
       "fn sums() {",
       "    let typed = |a: u32, b: u32, c: u32, d: u32| a + b + c + d;",
       "    let bare = move |a, b, c, d| a + b + c + d;",
-      "    each(|a, b, c, d| a + b + c + d);",
-      "    each(/* the sum */ |a, b, c, d| a + b + c + d);",
+      "    let grouped = (|a, b, c, d| a + b + c + d)(1, 2, 3, 4);",
+      "    let noted = /* the sum */ |a, b, c, d| a + b + c + d;",
       "}",
       "fn made() -> impl Fn(u8, u8, u8, u8) -> u8 {",
       "    return |a, b, c, d| a + b + c + d;",
       "}",
     ),
     [2, 3, 4, 5, 8].map((line) => `${line} ${CLOSURE}`),
+  );
+});
+
+test("a closure: four parameters as the first or a later argument of a call of a function, of a method, of a function with its types or of a value that parentheses or an index give, alone, after a comment, after move or behind a reference, are passed", () => {
+  assert.deepEqual(
+    formsOf(
+      "fn hands(window: Window) {",
+      "    each(|a, b, c, d| a + b + c + d);",
+      "    each(/* the sum */ |a, b, c, d| a + b + c + d);",
+      "    each(1, move |a, b, c, d| a + b + c + d);",
+      "    window.on_message(move |_, number, first, second| Some(number + first + second));",
+      "    walk(&mut |a, b, c, d| a + b + c + d);",
+      "    sums::<u8>(|a, b, c, d| a + b + c + d);",
+      "    (window.handler)(|a, b, c, d| a + b + c + d);",
+      "    handlers[0](|a, b, c, d| a + b + c + d);",
+      "}",
+    ),
+    [],
+  );
+});
+
+test("a closure: four parameters that the closure of an argument gives back without a block are passed", () => {
+  assert.deepEqual(
+    formsOf("fn hands() { each(|x| move |a, b, c, d| a + b + c + d + x); }"),
+    [],
+  );
+});
+
+test("a closure: an argument of four parameters after arguments that hold brackets of their own is passed", () => {
+  assert.deepEqual(
+    formsOf(
+      "fn hands() {",
+      "    each(first(1), [2, 3], Point { x: 1 }, |a, b, c, d| a + b + c + d);",
+      "}",
+    ),
+    [],
+  );
+});
+
+test("a closure: four parameters inside parentheses that follow a mark, the mark of a macro or a word that no call follows are reported, at the start of the text too", () => {
+  assert.deepEqual(
+    [
+      formsOf("(|a, b, c, d| a + b + c + d)(1, 2, 3, 4)"),
+      formsOf(
+        "fn groups() -> u8 {",
+        "    if (|a, b, c, d| a + b + c + d)(1, 2, 3, 4) > 0 {}",
+        "    while (|a, b, c, d| a + b + c + d)(1, 2, 3, 4) > 0 {}",
+        "    match (1, |a, b, c, d| a + b + c + d) { _ => {} }",
+        "    for _ in (|a, b, c, d| a + b + c + d)(1, 2, 3, 4)..9 {}",
+        "    loop { break (|a, b, c, d| a + b + c + d)(1, 2, 3, 4); }",
+        "    dbg!(|a, b, c, d| a + b + c + d);",
+        "    let held = &mut (|a, b, c, d| a + b + c + d);",
+        "    match 1 { _ => (|a, b, c, d| a + b + c + d)(1, 2, 3, 4) };",
+        "    return (|a, b, c, d| a + b + c + d)(1, 2, 3, 4);",
+        "}",
+      ),
+    ],
+    [
+      [`1 ${CLOSURE}`],
+      [2, 3, 4, 5, 6, 7, 8, 9, 10].map((line) => `${line} ${CLOSURE}`),
+    ],
+  );
+});
+
+test("a closure: four parameters inside a tuple, an array or a block that is an argument, or in the body of a closure that is one, are reported", () => {
+  assert.deepEqual(
+    formsOf(
+      "fn hands() {",
+      "    each((1, |a, b, c, d| a + b + c + d));",
+      "    each([|a, b, c, d| a + b + c + d]);",
+      "    each({ |a, b, c, d| a + b + c + d });",
+      "    each(|x| { let sum = |a, b, c, d| a + b + c + d; sum(x, x, x, x) });",
+      "}",
+    ),
+    [2, 3, 4, 5].map((line) => `${line} ${CLOSURE}`),
   );
 });
 
@@ -444,14 +519,14 @@ test("a closure: a bar whose list closes a bracket that it did not open, as the 
       "fn is_small(value: u8, limit: u8) -> bool {",
       "    match value { | 1 => value < limit, 2 => value < limit, 3 => value < limit, 4 | 5 => true, _ => false }",
       "}",
-      "fn sums() { each(|a, b, c, d| a + b + c + d); }",
+      "fn sums() { let sum = |a, b, c, d| a + b + c + d; }",
     ),
     [`16 ${CLOSURE}`],
   );
 });
 
 test("a closure: a parameter list that the text ends in is no closure", () => {
-  assert.deepEqual(formsOf("fn sums() { each(|a, b, c, d"), []);
+  assert.deepEqual(formsOf("fn sums() { let sum = |a, b, c, d"), []);
 });
 
 test("the characters of a form inside a string or a raw string are no form", () => {
