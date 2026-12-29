@@ -764,6 +764,44 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/released-tool.ts",
+    layer: "L",
+    summary:
+      "Reads the versions and the checksums of the released tools that released-tools.json of a repository names, gives the path of the program of one in the cache folder of the user, where it puts it once with curl and tar after the archive of the system fitted its checksum, and writes the entry of a tool from the checksums of a release.",
+    owns: [
+      "scripts/released-tool.test.ts",
+      "scripts/run-a-released-tool.test.ts",
+      "scripts/write-a-released-tool.test.ts",
+    ],
+    waits: [
+      {
+        on: "the end of each curl that it starts",
+        bound: "300 seconds, after which curl gives up on the download",
+      },
+      {
+        on: "the end of tar",
+        bound: "none of time; tar ends when the archive is unpacked",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/released-tools-of-a-test.ts",
+    layer: "H",
+    summary:
+      "Gives the tests of the released tools a release in a folder, a repository that names it, a computer whose cache is its own and whose curl and tar write down each start, the variables that make a script take its computer for another one, and their runs.",
+    owns: [],
+    waits: [
+      {
+        on: "the end of each run and of each tar that it starts",
+        bound: "none of time; the release is on the machine",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/repository-of-a-test.ts",
     layer: "H",
     summary:
@@ -927,6 +965,21 @@ export const entries = [
     owns: ["scripts/room-standing.test.ts"],
     waits: [],
     stays: [{ code: "machine.freeMemory === undefined", kind: "S-2" }],
+    from: [],
+  },
+  {
+    path: "scripts/run-a-released-tool.ts",
+    layer: "E",
+    summary:
+      "The command that runs a released tool: takes the program of the tool that its first word names, starts it with the words after it, and ends with its status, with 1 when the program cannot be taken or started or a signal ended it, and with 2 when no tool of released-tools.json is named.",
+    owns: ["scripts/run-a-released-tool.test.ts"],
+    waits: [
+      {
+        on: "the end of the program that it starts",
+        bound: "none of time; the program ends by itself",
+      },
+    ],
+    stays: [],
     from: [],
   },
   {
@@ -1098,6 +1151,16 @@ export const entries = [
     summary:
       "Gives the faults of the text of one workflow of GitHub Actions: a job whose runner is not one label or not one of the runners that are allowed, a step that saves a cache in a workflow that no push starts, and a text that is not a workflow.",
     owns: ["scripts/workflow-faults.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/write-a-released-tool.ts",
+    layer: "E",
+    summary:
+      "The command that writes the entry of a released tool: reads the tool, the repository and the version from its words, has the entry written into released-tools.json of the folder it is started in, and ends with 1 when the release does not give it and with 2 when the words name no release.",
+    owns: ["scripts/write-a-released-tool.test.ts"],
     waits: [],
     stays: [],
     from: [],
