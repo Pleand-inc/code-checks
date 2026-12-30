@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { withVariables } from "code-checks/scripts/ledger-of-a-test";
 import {
+  emptyFilesWithTwoMillionBytesOfPaths,
   gitOfATestIn,
   repositoryOfGitWith,
 } from "code-checks/scripts/repository-of-a-test";
@@ -40,6 +41,18 @@ test("a tracked file is given with its path, whatever spaces it holds, and wheth
     { path: "a file.md", link: false },
     { path: "a link", link: true },
   ]);
+});
+
+test("every tracked file is given when git lists 2 MB of paths", () => {
+  const files = emptyFilesWithTwoMillionBytesOfPaths();
+  const root = repositoryOfGitWith(files);
+  gitOfATestIn(root, ["add", "--all"]);
+  assert.deepEqual(
+    trackedFilesIn(root)
+      .map(({ path }) => path)
+      .toSorted(),
+    Object.keys(files).toSorted(),
+  );
 });
 
 test("the files of a folder outside a checkout of git are not read, and the message of git is given without the line break that ends it", () => {
