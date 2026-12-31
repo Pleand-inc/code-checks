@@ -64,6 +64,21 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/check-calls.ts",
+    layer: "E",
+    summary:
+      "The check of calls: reads calls.json at the root of the repository it is started in, the routes of Next.js that git does not ignore and the calls.json of the commit where the branch left the base that --base names, or else origin/develop, prints each fault with its server, and ends with 1 when it printed one, or prints how many calls each list has and ends with 0.",
+    owns: ["scripts/check-calls.test.ts"],
+    waits: [
+      {
+        on: "the end of each git command that it starts",
+        bound: "none of time; git answers from the local repository",
+      },
+    ],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/check-the-commit-of-principles.ts",
     layer: "E",
     summary:
@@ -282,6 +297,26 @@ export const entries = [
     from: [],
   },
   {
+    path: "scripts/faults-of-calls.ts",
+    layer: "L",
+    summary:
+      "Gives the faults of the calls that a repository lists: of its routes, of the lines of each server against its routes and the form of the guide, of the test that comparedBy names, and of each call that stands in the lists before more often than at the base.",
+    owns: ["scripts/faults-of-calls.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/file-of-calls.ts",
+    layer: "L",
+    summary:
+      "Reads the text of calls.json into the lists of each server and the faults of its form, a name that stands twice in one object among them, and reads the lists before alone of the file at the base.",
+    owns: ["scripts/file-of-calls.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
     path: "scripts/files-not-ignored.ts",
     layer: "L",
     summary:
@@ -327,6 +362,16 @@ export const entries = [
     summary:
       "The comment check: reads each file that git does not ignore under the folder that --root names, or else the folder it is started in, the lockfile of pnpm and the lock file of Terraform left out, prints the path and the line of each comment, and ends with 1 when it printed one and with 2 when git or a file could not be read.",
     owns: ["scripts/find-comments.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "scripts/form-of-the-guide.ts",
+    layer: "L",
+    summary:
+      "Gives the faults of the form of one call against the guide of the APIs: of each part of its path, of its action and of the end of its path for its method, where the calls that the server answers tell whether a fixed part is one thing.",
+    owns: ["scripts/form-of-the-guide.test.ts"],
     waits: [],
     stays: [],
     from: [],
@@ -965,6 +1010,16 @@ export const entries = [
     owns: ["scripts/room-standing.test.ts"],
     waits: [],
     stays: [{ code: "machine.freeMemory === undefined", kind: "S-2" }],
+    from: [],
+  },
+  {
+    path: "scripts/routes-of-servers.ts",
+    layer: "L",
+    summary:
+      "Gives the server, the path and whether it takes every path of a file of a route of Next.js, the methods that the text of the file exports, and the calls of a route without HEAD and OPTIONS.",
+    owns: ["scripts/routes-of-servers.test.ts"],
+    waits: [],
+    stays: [],
     from: [],
   },
   {
