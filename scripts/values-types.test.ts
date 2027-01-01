@@ -88,6 +88,12 @@ const faults = [
   "export const hour24 = asAnHour(24);",
   "export const minute60 = asAMinute(60);",
   "export const aMinuteAsAnHour = asAnHourOrNone(oneOf(minutesOfAnHour)(computed));",
+  "export const tinyPartOfAnApple = apples.of(1e-7);",
+  "export const tinyPartOfADay = days.of(-1e-7);",
+  "export const wholeWithAPoint = apples.of(1.5e21);",
+  "export const oneAppleOrATinyPart = apples.of(computed > 1 ? 1 : 1e-7);",
+  "export const oneGramOrOneUnderZero = grams.of(computed > 1 ? 1 : -1);",
+  "export const halfFilledOrOverOne = filled.of(computed > 1 ? 0.5 : 1.5);",
 ];
 
 const rights = [
@@ -103,9 +109,9 @@ const rights = [
   "export const fromZeroInItsPlace = [asFromZero(grams.of(1)), asFromZero(apples.of(1)), asFromZero(filled.of(0.5))];",
   "export const filledUpToOne = asUpToOne(filled.of(0.5));",
   "export const wholeInItsPlace = [asWhole(apples.of(3)), asWhole(days.of(1)), asWholeFromZero(apples.of(3))];",
-  "export const writtenInside = [grams.of(0), grams.of(0.5), apples.of(3), filled.of(0), filled.of(0.62), filled.of(1), filled.of(1e-7), degrees.of(-900.5), days.of(-7)];",
+  "export const writtenInside = [grams.of(0), grams.of(0.5), apples.of(3), filled.of(0), filled.of(0.62), filled.of(1), filled.of(1e-7), degrees.of(-900.5), days.of(-7), apples.of(1e21), apples.of(computed > 1 ? 1 : 2)];",
   "export const madeFromAComputedNumber = () => grams.of(computed);",
-  "export const notRead = () => [degrees.of(Number.NaN), degrees.of(Infinity), apples.of(1e-7)];",
+  "export const notRead = () => [degrees.of(Number.NaN), degrees.of(Infinity)];",
   'export const even = kindOf(["even"], { names: [], holds: (value) => value % 2 === 0 }).of(4);',
   "export const quotientOfTwoKinds = quotientIn(filled, grams.of(3), metres.of(4));",
   "export const hours = [asAnHour(23), asAMinute(59)];",
@@ -115,6 +121,7 @@ const rights = [
 const item = [
   'import { at, place } from "code-checks/values/places";',
   'export const item: string = at(["a", "b"], place.of(1));',
+  'export const itemOrNone: string | undefined = at(["a", "b"], place.of(1));',
 ];
 
 const headOfTheTexts = [
@@ -413,7 +420,7 @@ test("the type check reports nothing for one kind, a part of its names, a place 
   assert.deepEqual(linesReported(checked, "rights.ts"), []);
 });
 
-test("the type of an item read at a place holds undefined only with noUncheckedIndexedAccess", () => {
+test("the type of an item read at a place holds undefined with noUncheckedIndexedAccess and without it", () => {
   assert.deepEqual(
     [
       linesReported(checked, "item.ts"),
@@ -422,7 +429,7 @@ test("the type of an item read at a place holds undefined only with noUncheckedI
         "item.ts",
       ),
     ],
-    [[], [2]],
+    [[2], [2]],
   );
 });
 

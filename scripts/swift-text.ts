@@ -562,7 +562,7 @@ function listsOfMoreThanThreeDeclaredParameters(code: Token[]) {
     const open = placeOfTheNext(code, where, "(");
     return holdsMoreThanThreeParts(code, open) &&
       functionDeclaredAt(code, where, open) !== FUNCTION_THAT_A_FRAMEWORK_ASKS
-      ? [at(code, open)]
+      ? code.slice(plain(open), plain(nextPlace(open)))
       : [];
   });
 }

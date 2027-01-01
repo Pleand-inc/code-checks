@@ -12,6 +12,10 @@
   },
   "rules": {
     "eslint/max-params": ["error", { "max": 3 }],
+    "eslint/no-implicit-coercion": [
+      "error",
+      { "boolean": false, "number": true, "string": false }
+    ],
     "eslint/no-nested-ternary": "error",
     "typescript/consistent-type-assertions": [
       "error",

@@ -17,7 +17,7 @@ export const line = kindOf(["line"], {
 export type Line = Kind<typeof line>;
 
 export function at<Item>(list: readonly Item[], where: Place) {
-  return list[plain(where)];
+  return list.at(plain(where));
 }
 
 export function placed<Item>(list: readonly Item[]) {
