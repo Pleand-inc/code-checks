@@ -153,6 +153,61 @@ test("another rule of the category suspicious still reports under the settings o
   );
 });
 
+const OPERATORS_THAT_MAKE_A_NUMBER = [
+  "export const byPlus = (text: string) => +text;",
+  "export const byPlusOfAKind = (length: Length) => +length;",
+  "export const byOne = (length: Length) => length * 1;",
+  "export const byZero = (length: Length) => length - 0;",
+  "export const byTwoMinuses = (length: Length) => - -length;",
+];
+
+const OTHER_WAYS_TO_TURN_A_VALUE = [
+  "export const byNumber = (text: string) => Number(text);",
+  "export const isFilled = (text: string) => !!text;",
+  'export const asText = (size: bigint) => "" + size;',
+  "export const five = +5;",
+];
+
+test("an operator that makes a number of a text or of a number of a kind is reported under the settings of code-checks, and Number of a text, a double !, a text joined with an empty one and a + before a number in digits are not", () => {
+  const target = join(sampleFolder, "coercion.ts");
+  writeFileSync(
+    target,
+    [
+      ...OPERATORS_THAT_MAKE_A_NUMBER,
+      ...OTHER_WAYS_TO_TURN_A_VALUE,
+      "interface Length { readonly metres: true }",
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    reportsOfTheLint(target, settingsOfCodeChecks).filter(
+      ({ code }) => code === "eslint(no-implicit-coercion)",
+    ),
+    OPERATORS_THAT_MAKE_A_NUMBER.map((_, index) => ({
+      code: "eslint(no-implicit-coercion)",
+      line: index + 1,
+    })),
+  );
+});
+
+test("a - before a number of a kind is reported under the settings of code-checks", () => {
+  const target = join(sampleFolder, "minus.ts");
+  writeFileSync(
+    target,
+    [
+      "interface Length { readonly metres: true }",
+      "export const byMinus = (length: Length) => -length * 2;",
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    reportsOfTheLint(target, settingsOfCodeChecks).filter(
+      ({ code }) => code === "typescript(no-unsafe-unary-minus)",
+    ),
+    [{ code: "typescript(no-unsafe-unary-minus)", line: 2 }],
+  );
+});
+
 const SETTINGS_THAT_THE_TOOLS_FIND = [".oxlintrc.json", ".oxfmtrc.json"];
 
 const { scripts } = z

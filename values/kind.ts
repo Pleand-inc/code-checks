@@ -21,7 +21,9 @@ export function plain(value: Of<string>) {
 
 type TextOutside<Set extends string> =
   | ("fromZero" extends Set ? `-${string}` : never)
-  | ("whole" extends Set ? `${string}.${string}` : never);
+  | ("whole" extends Set
+      ? `${string}.${string}` | `${string}e-${string}`
+      : never);
 
 type TextUpToOne = "0" | "1" | `0.${string}` | `${string}e-${string}`;
 
@@ -34,8 +36,14 @@ type WrittenWithin<
   Set extends string,
 > = "upToOne" extends Set ? WrittenUpToOne<Given> : Given;
 
-type WrittenInside<Given extends number, Set extends string> =
-  `${Given}` extends TextOutside<Set> ? never : WrittenWithin<Given, Set>;
+type WrittenInside<
+  Given extends number,
+  Set extends string,
+> = Given extends unknown
+  ? `${Given}` extends TextOutside<Set>
+    ? never
+    : WrittenWithin<Given, Set>
+  : never;
 
 export type Written<
   Given extends number,
