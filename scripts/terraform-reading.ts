@@ -225,8 +225,8 @@ function endOfAValueFrom(tokens: Token[], from: Place, ends: string[]) {
   return endOf(tokens);
 }
 
-function isALabel(token: Token) {
-  return token.kind === "word" || token.kind === "string";
+function isALabel(token: Token | undefined) {
+  return token?.kind === "word" || token?.kind === "string";
 }
 
 function textOfALabel(token: Token) {
@@ -236,7 +236,7 @@ function textOfALabel(token: Token) {
 function endOfABodyFrom(tokens: Token[], from: Place, body: Body) {
   let where = from;
   while (where < endOf(tokens)) {
-    if (at(tokens, where).text === "}") {
+    if (at(tokens, where)?.text === "}") {
       return nextPlace(where);
     }
     where = endOfAnItemAt(tokens, where, body);
@@ -244,26 +244,21 @@ function endOfABodyFrom(tokens: Token[], from: Place, body: Body) {
   return where;
 }
 
-function endOfAnArgumentAt(tokens: Token[], start: Place, body: Body) {
-  const startOfTheValue = nextPlace(nextPlace(start));
-  const end = endOfAValueFrom(tokens, startOfTheValue, ENDS_OF_A_VALUE);
-  const name = at(tokens, start);
-  body.arguments.push({
-    name: name.text,
-    line: name.line,
-    value: tokens.slice(plain(startOfTheValue), plain(end)),
-  });
-  return end;
-}
-
 function endOfAnItemAt(tokens: Token[], start: Place, body: Body) {
   const token = at(tokens, start);
   const after = nextPlace(start);
-  if (token.kind !== "word") {
+  if (token?.kind !== "word") {
     return after;
   }
   if (at(tokens, after)?.text === "=") {
-    return endOfAnArgumentAt(tokens, start, body);
+    const startOfTheValue = nextPlace(after);
+    const end = endOfAValueFrom(tokens, startOfTheValue, ENDS_OF_A_VALUE);
+    body.arguments.push({
+      name: token.text,
+      line: token.line,
+      value: tokens.slice(plain(startOfTheValue), plain(end)),
+    });
+    return end;
   }
   let open = after;
   while (open < endOf(tokens) && isALabel(at(tokens, open))) {
