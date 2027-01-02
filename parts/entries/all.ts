@@ -5,8 +5,13 @@ export const entries = [
     path: "lint/rules.ts",
     layer: "R",
     summary:
-      "The Oxlint plugin code-checks, whose rules report a comment, a return type, the type of a variable that has a value, an intersection type, an environment of its own or pnpm in a process that a test starts, an object shape that a file writes twice, a union of literals in the place of a parameter, a template literal whose type is widened to string, the type number that a file writes, a schema of zod for a bare number, and a schema of zod for a bare text.",
-    owns: ["lint/rules.test.ts", "lint/numbers.test.ts", "lint/texts.test.ts"],
+      "The Oxlint plugin code-checks, whose rules report a comment, a return type, the type of a variable that has a value, an intersection type, an environment of its own or pnpm in a process that a test starts, an object shape that a file writes twice, a union of literals in the place of a parameter, a template literal whose type is widened to string, the type number that a file writes, a schema of zod for a bare number, a schema of zod for a bare text, and a day or an hour taken from a moment without the name of its time zone.",
+    owns: [
+      "lint/rules.test.ts",
+      "lint/numbers.test.ts",
+      "lint/texts.test.ts",
+      "lint/zones.test.ts",
+    ],
     waits: [],
     stays: [
       { code: 'property.key.type === "Identifier"', kind: "S-2" },
@@ -1224,7 +1229,7 @@ export const entries = [
     path: "values/day.ts",
     layer: "L",
     summary:
-      "Gives the kind of a day of the calendar, written as year, month and day.",
+      "Gives the kind of a day of the calendar, written as year, month and day, the day a number of days after another, and the number of days from one day to another.",
     owns: ["scripts/values-day.test.ts"],
     waits: [],
     stays: [],
@@ -1301,6 +1306,16 @@ export const entries = [
     from: [],
   },
   {
+    path: "values/sizes.ts",
+    layer: "L",
+    summary:
+      "Gives the kinds of a size in bytes, in megabytes and gigabytes of 1000, and in mebibytes and gibibytes of 1024, and gives a size in each of the four in bytes.",
+    owns: ["scripts/values-sizes.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
     path: "values/text.ts",
     layer: "L",
     summary:
@@ -1316,6 +1331,16 @@ export const entries = [
     summary:
       "Gives the kinds of a length of time in milliseconds, in seconds and in minutes, and gives a length in seconds or in minutes in milliseconds.",
     owns: ["scripts/values-time.test.ts"],
+    waits: [],
+    stays: [],
+    from: [],
+  },
+  {
+    path: "values/zones.ts",
+    layer: "L",
+    summary:
+      "Gives the kind of the name of a time zone and the zone of this computer, and gives the day and the hour of a moment in a zone and the moment at which a day begins in one.",
+    owns: ["scripts/values-zones.test.ts"],
     waits: [],
     stays: [],
     from: [],

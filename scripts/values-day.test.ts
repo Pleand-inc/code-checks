@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { day } from "code-checks/values/day";
+import { day, dayAfter, daysFrom } from "code-checks/values/day";
+import { days } from "code-checks/values/places";
 
 test("a day is made from a day of the calendar, 29 February of a leap year among them", () => {
   assert.deepEqual(
@@ -32,4 +33,27 @@ test("a day throws for a day that the calendar does not have, another form and a
 
 test("a day throws for a day of the calendar whose year has a sign and six digits", () => {
   assert.throws(() => day.of("+012026-12-22"), new RangeError("not day"));
+});
+
+test("the day a number of days after another goes over the end of a month and of a year, and back for a number under 0", () => {
+  assert.deepEqual(
+    [
+      dayAfter(day.of("2026-12-31"), days.of(1)),
+      dayAfter(day.of("2028-02-28"), days.of(1)),
+      dayAfter(day.of("2027-01-01"), days.of(-1)),
+      dayAfter(day.of("2026-12-22"), days.of(0)),
+    ],
+    ["2027-01-01", "2028-02-29", "2026-12-31", "2026-12-22"],
+  );
+});
+
+test("the days from one day to another are counted with their sign", () => {
+  assert.deepEqual(
+    [
+      daysFrom(day.of("2026-12-31"), day.of("2027-01-02")),
+      daysFrom(day.of("2027-01-02"), day.of("2026-12-31")),
+      daysFrom(day.of("2026-12-31"), day.of("2026-12-31")),
+    ],
+    [2, -2, 0],
+  );
 });

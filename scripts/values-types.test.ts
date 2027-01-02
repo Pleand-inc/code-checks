@@ -195,10 +195,13 @@ const samplesOfTheTexts = {
 
 const headOfTheKindsAhead = [
   'import { spawnSync } from "node:child_process";',
-  'import { type Day, day } from "code-checks/values/day";',
+  'import { type Day, day, dayAfter, daysFrom } from "code-checks/values/day";',
+  'import { type Bytes, bytes, bytesOfGibibytes, bytesOfGigabytes, bytesOfMebibytes, bytesOfMegabytes, type Gibibytes, gibibytes, type Gigabytes, gigabytes, type Mebibytes, mebibytes, type Megabytes, megabytes } from "code-checks/values/sizes";',
+  'import { dayIn, hourIn, startOfTheDay, timeZone } from "code-checks/values/zones";',
   'import { type Branch, branch, type Commit, commit } from "code-checks/values/git";',
+  'import type { HourOfADay } from "code-checks/values/hours";',
   'import { type HttpStatus, httpStatus } from "code-checks/values/http";',
-  'import { type Line, line, type Place, place } from "code-checks/values/places";',
+  'import { type Days, days, type Line, line, type Place, place } from "code-checks/values/places";',
   'import { type ExitStatus, exitStatus, type ProcessId, processId } from "code-checks/values/processes";',
   'import { type Milliseconds, milliseconds, millisecondsOfMinutes, millisecondsOfSeconds, type Minutes, minutes, type Seconds, seconds } from "code-checks/values/time";',
   "const inMilliseconds = milliseconds.of(5);",
@@ -226,7 +229,29 @@ const headOfTheKindsAhead = [
   "function asACommit(value: Commit) { return value; }",
   "function asABranch(value: Branch) { return value; }",
   "function asADay(value: Day) { return value; }",
+  'const seoul = timeZone.of("Asia/Seoul");',
+  "function asDays(value: Days) { return value; }",
+  "function asAnHour(value: HourOfADay) { return value; }",
+  "function asBytes(value: Bytes) { return value; }",
+  "function asMegabytes(value: Megabytes) { return value; }",
+  "function asGigabytes(value: Gigabytes) { return value; }",
+  "function asMebibytes(value: Mebibytes) { return value; }",
+  "function asGibibytes(value: Gibibytes) { return value; }",
 ];
+
+const unitsOfASize = [
+  "Bytes",
+  "Megabytes",
+  "Gigabytes",
+  "Mebibytes",
+  "Gibibytes",
+] as const;
+
+const pairsOfUnits = unitsOfASize.flatMap((one) =>
+  unitsOfASize
+    .filter((other) => other !== one)
+    .map((other) => [one, other] as const),
+);
 
 const samplesOfTheKindsAhead = {
   "length-of-another-unit.ts": [
@@ -349,6 +374,48 @@ const samplesOfTheKindsAhead = {
   "commit-branch-and-day-each-as-its-kind.ts": [
     "export const each = [asACommit(head), asABranch(base), asADay(today)];",
     "export const same = [head === commit.of(text), base === branch.of(text), today === day.of(text)];",
+  ],
+  "size-of-another-unit.ts": [
+    ...pairsOfUnits.map(
+      ([one, other]) =>
+        `export const ${one}As${other} = as${other}(${one.toLowerCase()}.of(1));` as const,
+    ),
+    ...unitsOfASize.map(
+      (unit) => `export const fiveAs${unit} = as${unit}(5);` as const,
+    ),
+  ],
+  "two-units-of-a-size-compared.ts": pairsOfUnits.flatMap(
+    ([one, other]) =>
+      [
+        `export const ${one}Under${other} = ${one.toLowerCase()}.of(1) < ${other.toLowerCase()}.of(1);`,
+        `export const ${one}Is${other} = ${one.toLowerCase()}.of(1) === ${other.toLowerCase()}.of(1);`,
+      ] as const,
+  ),
+  "size-of-another-unit-to-be-converted.ts": pairsOfUnits
+    .filter(([, other]) => other !== "Bytes")
+    .map(
+      ([one, other]) =>
+        `export const of${one}As${other} = bytesOf${other}(${one.toLowerCase()}.of(1));` as const,
+    ),
+  "size-of-its-unit.ts": [
+    "export const each = [asBytes(bytes.of(1)), asMegabytes(megabytes.of(1)), asGigabytes(gigabytes.of(1)), asMebibytes(mebibytes.of(1)), asGibibytes(gibibytes.of(1))];",
+    "export const inBytes = [bytesOfMegabytes(megabytes.of(1)), bytesOfGigabytes(gigabytes.of(1)), bytesOfMebibytes(mebibytes.of(1)), bytesOfGibibytes(gibibytes.of(1))].map(asBytes);",
+    "export const under = bytesOfGigabytes(gigabytes.of(1)) < bytesOfGibibytes(gibibytes.of(1));",
+  ],
+  "day-and-what-is-no-day.ts": [
+    "export const daysAsADay = asADay(days.of(1));",
+    "export const dayAsDays = asDays(today);",
+    'export const dayInAText = dayIn("Asia/Seoul", new Date(0));',
+    'export const hourInAText = hourIn("Asia/Seoul", new Date(0));',
+    'export const startInAText = startOfTheDay("Asia/Seoul", today);',
+    "export const startOfAText = startOfTheDay(seoul, text);",
+    "export const afterANumber = dayAfter(today, 1);",
+  ],
+  "day-in-a-zone.ts": [
+    "export const ofAMoment = asADay(dayIn(seoul, new Date(0)));",
+    "export const after = asADay(dayAfter(today, days.of(1)));",
+    "export const between = asDays(daysFrom(today, ofAMoment));",
+    "export const hour = asAnHour(hourIn(seoul, new Date(0)));",
   ],
 };
 
@@ -497,6 +564,30 @@ function assertThatEachIsReported(file: keyof typeof samplesOfTheKindsAhead) {
 function assertThatNoneIsReported(file: keyof typeof samplesOfTheKindsAhead) {
   assert.deepEqual(reportedOfTheKindsAhead(file), []);
 }
+
+test("the type check reports a size in the place of each other unit, and a number in the place of each unit", () => {
+  assertThatEachIsReported("size-of-another-unit.ts");
+});
+
+test("the type check reports two sizes of different units compared", () => {
+  assertThatEachIsReported("two-units-of-a-size-compared.ts");
+});
+
+test("the type check reports a size of another unit given to be turned into bytes", () => {
+  assertThatEachIsReported("size-of-another-unit-to-be-converted.ts");
+});
+
+test("the type check reports nothing for a size in the place of its unit, for each unit turned into bytes, and for two sizes in bytes compared", () => {
+  assertThatNoneIsReported("size-of-its-unit.ts");
+});
+
+test("the type check reports a number of days and a day given for each other, and a bare text in the place of a zone and of a day", () => {
+  assertThatEachIsReported("day-and-what-is-no-day.ts");
+});
+
+test("the type check reports nothing for the day and the hour of a moment in a zone, the day after another and the days between two, each in its place", () => {
+  assertThatNoneIsReported("day-in-a-zone.ts");
+});
 
 test("the type check reports a length of time in the place of another unit, and two units compared", () => {
   assertThatEachIsReported("length-of-another-unit.ts");
