@@ -534,6 +534,108 @@ function schemaOfABareTextVisitor(context: Context) {
   };
 }
 
+const readingsInTheZoneOfTheComputer = new Set([
+  "getFullYear",
+  "getMonth",
+  "getDate",
+  "getDay",
+  "getHours",
+  "getMinutes",
+  "getTimezoneOffset",
+  "setFullYear",
+  "setMonth",
+  "setDate",
+  "setHours",
+  "setMinutes",
+  "toDateString",
+  "toTimeString",
+]);
+
+const writersOfATime = new Set(["toLocaleDateString", "toLocaleTimeString"]);
+
+const cutsOfAText = new Set(["slice", "substring", "split"]);
+
+function isANewDate(node: ESTree.Node) {
+  return node.type === "NewExpression" && isTheName(node.callee, "Date");
+}
+
+function writesATime(callee: ESTree.Node) {
+  const member = memberOf(callee);
+  if (member === undefined) return false;
+  if (writersOfATime.has(member.name)) return true;
+  return member.name === "toLocaleString" && isANewDate(member.holder);
+}
+
+function isTheFormatOfATime(callee: ESTree.Node) {
+  const member = memberOf(callee);
+  return (
+    member !== undefined &&
+    member.name === "DateTimeFormat" &&
+    isTheName(member.holder, "Intl")
+  );
+}
+
+function canNameAZone(options: ESTree.Argument | undefined) {
+  if (options === undefined) return false;
+  if (options.type !== "ObjectExpression") return true;
+  return options.properties.some(
+    (property) =>
+      property.type === "SpreadElement" || nameOfKey(property) === "timeZone",
+  );
+}
+
+function isCutOutOfAnInstant(callee: ESTree.Node) {
+  const member = memberOf(callee);
+  return (
+    member !== undefined &&
+    cutsOfAText.has(member.name) &&
+    member.holder.type === "CallExpression" &&
+    memberOf(member.holder.callee)?.name === "toISOString"
+  );
+}
+
+function asksForTheZone(format: ESTree.Node) {
+  return (
+    format.parent !== null &&
+    memberOf(format.parent)?.name === "resolvedOptions"
+  );
+}
+
+function timeWithoutAZoneVisitor(context: Context) {
+  const report = (node: ESTree.Node) =>
+    context.report({
+      node,
+      message:
+        "This day or hour is of a time zone that the code does not name. Take it with code-checks/values/zones, or name the zone as timeZone.",
+    });
+  const reportAFormat = (
+    node: ESTree.CallExpression | ESTree.NewExpression,
+  ) => {
+    if (
+      isTheFormatOfATime(node.callee) &&
+      !canNameAZone(node.arguments[1]) &&
+      !asksForTheZone(node)
+    )
+      report(node);
+  };
+  return {
+    CallExpression(node: ESTree.CallExpression) {
+      reportAFormat(node);
+      const name = memberOf(node.callee)?.name;
+      if (
+        (name !== undefined && readingsInTheZoneOfTheComputer.has(name)) ||
+        isCutOutOfAnInstant(node.callee) ||
+        (writesATime(node.callee) && !canNameAZone(node.arguments[1]))
+      )
+        report(node);
+    },
+    NewExpression(node: ESTree.NewExpression) {
+      reportAFormat(node);
+      if (isANewDate(node) && node.arguments.length > 1) report(node);
+    },
+  };
+}
+
 const plugin = {
   meta: { name: "code-checks" },
   rules: {
@@ -582,6 +684,7 @@ const plugin = {
     "no-bare-number": { create: bareNumberVisitor },
     "no-schema-of-a-bare-number": { create: schemaOfABareNumberVisitor },
     "no-schema-of-a-bare-text": { create: schemaOfABareTextVisitor },
+    "no-time-without-a-zone": { create: timeWithoutAZoneVisitor },
   },
 } satisfies Plugin;
 
